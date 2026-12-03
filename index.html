@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Underline</title>
+  <style>
+    :root { color-scheme: dark; --accent: #F7C449; --bg: #1b1b1b; --panel: #232323; --line: #2e2e2e; --dim: #8a8a8a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: #ddd; font: 13px -apple-system, Helvetica, sans-serif; display: flex; flex-direction: column; height: 100vh; user-select: none; }
+    header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    header select, header input, header button, aside input { font: inherit; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 3px 8px; }
+    header button { cursor: pointer; }
+    header input[type=search] { width: 180px; }
+    #status { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wrap { flex: 1; display: flex; min-height: 0; }
+    #lyrics { flex: 1; overflow: auto; padding: 8px 14px; line-height: 1.9; }
+    .line { padding: 1px 0; }
+    .divider { border-top: 1px dashed #3a3a3a; margin: 8px 0; }
+    .w { padding: 1px 2px; border-radius: 3px; cursor: pointer; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+    .w:hover { background: #2f2f2f; }
+    .w.sel { background: #4a4024; color: #fff; }
+    .w.now { color: var(--accent); }
+    .w.thrown { text-decoration-line: underline; }
+    aside { width: 320px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 8px 10px; }
+    aside h2 { font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin: 4px 0 8px; }
+    .ret { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+    .ret.sent .name { color: #fff; font-weight: 600; }
+    .ret.sent + .ret:not(.sent) { border-top: 1px solid #555; }
+    .ret .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; background: #666; }
+    .ret .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ret .n { color: var(--dim); font-size: 11px; min-width: 18px; text-align: right; }
+    .ret button { font: 11px -apple-system, Helvetica; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 2px 7px; cursor: pointer; }
+    .ret button:disabled { opacity: .4; cursor: default; }
+    .level { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: var(--dim); }
+    .level input { width: 64px; }
+    #notice { color: var(--accent); font-size: 12px; min-height: 16px; margin-top: 8px; }
+    .empty { color: var(--dim); padding: 20px 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <select id="track" title="Vocal track"></select>
+    <button id="first" title="Select the first word of every line">First words</button>
+    <button id="last" title="Select the last word of every line">Last words</button>
+    <input id="find" type="search" placeholder="Find words, Return selects all" spellcheck="false">
+    <div id="status">connecting...</div>
+  </header>
+  <div class="wrap">
+    <main id="lyrics"></main>
+    <aside>
+      <h2>Throw selection to</h2>
+      <label class="level">Send level <input id="level" type="number" min="-60" max="12" step="0.5" value="0"> dB</label>
+      <div id="returns"></div>
+      <div id="notice"></div>
+    </aside>
+  </div>
+  <script src="vendor/luna.global.js"></script>
+  <script src="logic.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
