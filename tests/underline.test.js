@@ -51,6 +51,7 @@ describe('transcript', () => {
     const wrong = t.words[5];
     expect(Math.abs(wrong.start - tickOf(base, 3.5 * S))).toBeLessThanOrEqual(TOL);
     expect(Math.abs(wrong.stop - tickOf(base, 4 * S))).toBeLessThanOrEqual(TOL);
+    expect(wrong.ns).toBe(0.5 * S);
     await luna.close();
   });
 
@@ -86,6 +87,14 @@ describe('selection', () => {
       { start: 0, stop: 18, indices: [0, 1] },
       { start: 40, stop: 58, indices: [4, 5] },
     ]);
+  });
+  it('holds a phrase open past its last word, but not into an unselected next word', () => {
+    // 8 ticks per word over 8 ms: 1 tick per ms. Words 2 and 3 have a 2-tick gap.
+    const ws = [0, 1, 2, 3].map((i) => ({ index: i, word: 'w', start: i * 10, stop: i * 10 + 8, ns: 8e6 }));
+    expect(U.phrases(ws, new Set([0]), { holdMs: 1 })).toEqual([{ start: 0, stop: 9, indices: [0] }]);
+    expect(U.phrases(ws, new Set([0]), { holdMs: 50 })).toEqual([{ start: 0, stop: 10, indices: [0] }]);
+    expect(U.phrases(ws, new Set([3]), { holdMs: 50 })).toEqual([{ start: 30, stop: 88, indices: [3] }]);
+    expect(U.phrases(ws, new Set([0, 1]), { holdMs: 0 })).toEqual([{ start: 0, stop: 18, indices: [0, 1] }]);
   });
   it('picks line ends and searches words', () => {
     const t = { lines: [{ words: words.slice(0, 3) }, { words: words.slice(3) }] };

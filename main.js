@@ -112,8 +112,15 @@ function paintNow() {
 
 // ---- actions -----------------------------------------------------------------------------
 
+/** The hold setting in ms, the default when the field is empty or not a number. */
+function holdMs() {
+  const raw = $('hold').value.trim();
+  const v = Number(raw);
+  return raw !== '' && Number.isFinite(v) && v >= 0 ? v : U.HOLD_MS;
+}
+
 async function applyThrow(r) {
-  const phrases = U.phrases(transcript.words, selected);
+  const phrases = U.phrases(transcript.words, selected, { holdMs: holdMs() });
   if (!phrases.length) return;
   const level = Number($('level').value);
   notice('');
@@ -131,7 +138,7 @@ async function applyThrow(r) {
 }
 
 async function removeThrow(r) {
-  const phrases = U.phrases(transcript.words, selected);
+  const phrases = U.phrases(transcript.words, selected, { holdMs: holdMs() });
   if (!phrases.length) return;
   try {
     if (!(await U.removeThrow(session, track, r.id, phrases))) notice(`${track.name.value} has no send to ${r.name}.`);

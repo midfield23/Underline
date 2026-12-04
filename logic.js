@@ -11,6 +11,8 @@ const Underline = {
   OFF_DB: -100,
   /** A word is underlined on a return when its send is this far above the lane's floor. */
   THROW_MIN_RISE_DB: 3,
+  /** How long a throw stays open after each word, so the word's own decay reaches the effect. */
+  HOLD_MS: 120,
   /** A tick well past anything in a session, for a whole-lane write. */
   FAR_END: 100000 * Luna.TICKS_PER_BEAT,
 
@@ -66,7 +68,8 @@ const Underline = {
 
   /**
    * The track's transcript on the timeline: `{ lines, words }`. Each line is
-   * `{ clipId, text, words }`; each word `{ index, word, start, stop, line }` in ticks, `index`
+   * `{ clipId, text, words }`; each word `{ index, word, start, stop, ns, line }` (start and stop
+   * in ticks, `ns` the word's length in the recording), `index`
    * its place in `words`. A clip is a segment of its own (`clipId`), as two clips can play the
    * same file; words the clip does not play are left out.
    */
@@ -83,7 +86,7 @@ const Underline = {
           const start = await Underline.tickAt(clip, l.location.value + w.offset);
           const stop = await Underline.tickAt(clip, l.location.value + w.offset + w.length);
           if (start === undefined || stop === undefined || stop <= start) continue;
-          const word = { index: words.length, word: w.word, start, stop, line: lines.length };
+          const word = { index: words.length, word: w.word, start, stop, ns: w.length, line: lines.length };
           line.words.push(word);
           words.push(word);
         }
@@ -95,8 +98,12 @@ const Underline = {
 
   // ---- selection ------------------------------------------------------------------------
 
-  /** Selected word indices grouped into runs of neighbours: `[{ start, stop, indices }]` in ticks. */
-  phrases(words, selected) {
+  /**
+   * Selected word indices grouped into runs of neighbours: `[{ start, stop, indices }]` in ticks.
+   * Each run stays open `holdMs` past its last word, so the word's decay reaches the effect, but
+   * never into the next word when that word is not selected: the next word stays dry.
+   */
+  phrases(words, selected, { holdMs = 0 } = {}) {
     const idx = [...selected].sort((a, b) => a - b);
     const out = [];
     for (const i of idx) {
@@ -107,6 +114,17 @@ const Underline = {
         last.indices.push(i);
         last.stop = w.stop;
       } else out.push({ start: w.start, stop: w.stop, indices: [i] });
+    }
+    if (holdMs > 0) {
+      for (const p of out) {
+        const w = words[p.indices[p.indices.length - 1]];
+        // Ticks per ns where the word plays: follows the tempo and any warp around it.
+        const rate = w.ns > 0 ? (w.stop - w.start) / w.ns : 0;
+        let stop = w.stop + Math.round(holdMs * 1e6 * rate);
+        const next = words[w.index + 1];
+        if (next && next.start >= w.stop) stop = Math.min(stop, next.start);
+        p.stop = Math.max(p.stop, stop);
+      }
     }
     return out;
   },
