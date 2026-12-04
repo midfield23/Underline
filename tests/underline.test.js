@@ -174,10 +174,50 @@ describe('throws', () => {
     await luna.close();
   });
 
+  it('takes words off several returns in one undo step', async () => {
+    const { engine, luna, session, vocal } = await withVocal();
+    const t = await U.transcript(session, vocal);
+    const both = U.phrases(t.words, new Set([5]));
+    const d = await U.applyThrow(luna, session, vocal, 'delay', both, 0);
+    const h = await U.applyThrow(luna, session, vocal, 'hall', both, 0);
+    await engine.settled();
+    engine.transactions.length = 0;
+    expect(await U.removeThrows(session, vocal, ['delay', 'hall'], both)).toEqual(['delay', 'hall']);
+    await engine.settled();
+    await luna.settled();
+    expect(engine.transactions).toEqual(['begin', 'commit']);
+    for (const r of [d, h]) {
+      await r.send.gain.automation.load();
+      expect(U.thrownWords(r.send, t.words).size).toBe(0);
+    }
+    await luna.close();
+  });
+
   it('reads a lane value between breakpoints', () => {
     const bps = [{ tick: 0, value: -144 }, { tick: 10, value: -144 }, { tick: 11, value: 0 }, { tick: 20, value: 0 }];
     expect(U.valueAt(bps, 15, -144)).toBe(0);
     expect(U.valueAt(bps, 5, 0)).toBe(-144);
     expect(U.valueAt([], 5, -20)).toBe(-20);
+  });
+});
+
+describe('display', () => {
+  it('gives returns with near-identical colours different underlines', () => {
+    const c = U.underlineColours([
+      { id: 'a', color: 'rgb(230, 80, 90)' }, { id: 'b', color: 'rgb(235, 85, 95)' },
+      { id: 'c', color: 'rgb(60, 150, 220)' }, { id: 'd', color: '' },
+    ]);
+    expect(c.get('a')).toBe('rgb(230, 80, 90)');
+    expect(c.get('b')).not.toBe(c.get('a'));
+    expect(c.get('c')).toBe('rgb(60, 150, 220)');
+    expect(new Set(c.values()).size).toBe(4);
+  });
+
+  it('lists starred and sent-to returns first and folds the rest', () => {
+    const list = [{ name: 'DIRT', sent: true }, { name: '1/8', sent: false }, { name: '1/4', sent: false }, { name: 'HALL', sent: false }];
+    expect(U.splitReturns(list, [])).toEqual({ top: list, rest: [] });
+    const { top, rest } = U.splitReturns(list, ['HALL', '1/4']);
+    expect(top.map((r) => r.name)).toEqual(['1/4', 'HALL', 'DIRT']);
+    expect(rest.map((r) => r.name)).toEqual(['1/8']);
   });
 });

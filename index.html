@@ -10,30 +10,55 @@
     header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
     header select, header input, header button, aside input { font: inherit; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 3px 8px; }
     header button { cursor: pointer; }
-    header input[type=search] { width: 180px; }
+    header input[type=search] { width: 150px; }
     #status { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wrap { flex: 1; display: flex; min-height: 0; }
-    #lyrics { flex: 1; overflow: auto; padding: 8px 14px; line-height: 1.9; }
-    .line { padding: 1px 0; }
-    .divider { border-top: 1px dashed #3a3a3a; margin: 8px 0; }
+
+    /* Lyrics: a lyric sheet in as many columns as the panel is wide. */
+    #lyrics { flex: 1; overflow: auto; padding: 6px 14px 14px; }
+    /* Columns on an inner sheet of natural height, so they balance and the panel scrolls down, not sideways. */
+    .sheet { column-width: 340px; column-gap: 28px; column-rule: 1px solid var(--line); }
+    .sec { margin-bottom: 10px; }
+    .sec h3 { margin: 6px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); display: flex; gap: 6px; align-items: center; break-after: avoid; }
+    .sec h3 .mk { width: 8px; height: 8px; border-radius: 2px; background: #555; }
+    .line { display: flex; gap: 8px; line-height: 1.9; break-inside: avoid; }
+    .line .bar { flex: none; width: 26px; text-align: right; color: #5c5c5c; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+    .line .bar:hover { color: var(--dim); }
+    .line .txt { flex: 1; }
     .w { padding: 1px 2px; border-radius: 3px; cursor: pointer; text-decoration-thickness: 2px; text-underline-offset: 4px; }
     .w:hover { background: #2f2f2f; }
     .w.sel { background: #4a4024; color: #fff; }
     .w.now { color: var(--accent); }
     .w.thrown { text-decoration-line: underline; }
-    aside { width: 320px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 8px 10px; }
-    aside h2 { font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin: 4px 0 8px; }
-    .ret { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
-    .ret.sent .name { color: #fff; font-weight: 600; }
-    .ret.sent + .ret:not(.sent) { border-top: 1px solid #555; }
+    .w.hit { outline: 1px solid var(--accent); }
+    body.peek .w { opacity: .35; }
+    body.peek .w.hl { opacity: 1; }
+
+    /* Returns */
+    aside { width: 300px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+    .controls { padding: 8px 10px 6px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; color: var(--dim); }
+    .controls label { display: flex; align-items: center; gap: 5px; }
+    .controls input { width: 58px; }
+    #returns { flex: 1; overflow: auto; padding: 4px 6px; }
+    .ret { display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: 4px; cursor: pointer; }
+    .ret:hover { background: #2c2c2c; }
+    .ret .key { width: 12px; color: #5c5c5c; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
     .ret .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; background: #666; }
     .ret .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ret .n { color: var(--dim); font-size: 11px; min-width: 18px; text-align: right; }
-    .ret button { font: 11px -apple-system, Helvetica; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 2px 7px; cursor: pointer; }
-    .ret button:disabled { opacity: .4; cursor: default; }
-    .level { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: var(--dim); }
-    .level input { width: 64px; }
-    #notice { color: var(--accent); font-size: 12px; min-height: 16px; margin-top: 8px; }
+    .ret.sent .name { color: #fff; font-weight: 600; }
+    .ret .n { font-size: 11px; font-weight: 600; min-width: 16px; text-align: right; text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+    .ret .x, .ret .star { background: none; border: 0; color: #666; cursor: pointer; font-size: 13px; padding: 0 2px; line-height: 1; }
+    .ret .x { visibility: hidden; }
+    .ret .x.on { visibility: visible; color: #bbb; }
+    .ret .x:hover { color: #fff; }
+    .ret .star.on { color: var(--accent); }
+    .ret .star:not(.on) { visibility: hidden; }
+    .ret:hover .star { visibility: visible; }
+    #more { font: inherit; font-size: 11px; background: none; border: 0; color: var(--dim); cursor: pointer; padding: 8px 6px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+    #more:hover { color: #ddd; }
+    .hint { color: #777; font-size: 11px; padding: 4px 6px 8px; line-height: 1.5; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+    #notice { color: var(--accent); font-size: 12px; min-height: 18px; padding: 6px 10px 8px; border-top: 1px solid var(--line); }
+    #notice.err { color: #E86A5E; }
     .empty { color: var(--dim); padding: 20px 4px; }
   </style>
 </head>
@@ -42,15 +67,16 @@
     <select id="track" title="Vocal track"></select>
     <button id="first" title="Select the first word of every line">First words</button>
     <button id="last" title="Select the last word of every line">Last words</button>
-    <input id="find" type="search" placeholder="Find words, Return selects all" spellcheck="false">
+    <input id="find" type="search" placeholder="Find words" title="Return selects every match, Escape clears" spellcheck="false">
     <div id="status">connecting...</div>
   </header>
   <div class="wrap">
     <main id="lyrics"></main>
     <aside>
-      <h2>Throw selection to</h2>
-      <label class="level">Send level <input id="level" type="number" min="-60" max="12" step="0.5" value="0"> dB</label>
-      <label class="level" title="How long the send stays open after each word, so its decay reaches the effect. It closes early rather than let the next word in.">Hold <input id="hold" type="number" min="0" max="1000" step="10" value="120"> ms</label>
+      <div class="controls">
+        <label title="Send level over the thrown words">Level <input id="level" type="number" min="-60" max="12" step="0.5" value="0"> dB</label>
+        <label title="How long the send stays open after each word, so its decay reaches the effect. It closes early rather than let the next word in.">Hold <input id="hold" type="number" min="0" max="1000" step="10" value="120"> ms</label>
+      </div>
       <div id="returns"></div>
       <div id="notice"></div>
     </aside>

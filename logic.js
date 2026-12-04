@@ -279,19 +279,74 @@ const Underline = {
     return { send, assigned, modeChanged };
   },
 
-  /** Take the throws to `busId` off the phrases: the send goes back to its floor there. One undo step. */
-  async removeThrow(session, track, busId, phrases) {
+  /**
+   * Take the throws to each of `busIds` off the phrases: each send goes back to its floor there,
+   * all in one undo step. Resolves to the bus ids that had a send.
+   */
+  async removeThrows(session, track, busIds, phrases) {
     await track.outputs.load();
-    const send = Underline.sendTo(track, busId);
-    if (!send || !phrases.length) return false;
-    await send.gain.automation.load();
-    const floor = Underline.floor(send.gain.automation.breakpoints, send.gain.real.value ?? -144);
+    const sends = busIds.map((id) => [id, Underline.sendTo(track, id)]).filter(([, s]) => s);
+    if (!sends.length || !phrases.length) return [];
+    const floors = [];
+    for (const [, send] of sends) {
+      await send.gain.automation.load();
+      floors.push(Underline.floor(send.gain.automation.breakpoints, send.gain.real.value ?? -144));
+    }
     await session.transaction('Underline remove throw', async () => {
       for (const p of phrases) {
-        await session.context.writeControlValues([{ control: send.gain, value: floor }], { start: p.start, stop: p.stop });
+        await session.context.writeControlValues(sends.map(([, send], k) => ({ control: send.gain, value: floors[k] })), { start: p.start, stop: p.stop });
       }
     });
-    return true;
+    return sends.map(([id]) => id);
+  },
+
+  /** {@link removeThrows} for one return; false when the track has no send to it. */
+  async removeThrow(session, track, busId, phrases) {
+    return (await Underline.removeThrows(session, track, [busId], phrases)).length > 0;
+  },
+
+  // ---- display --------------------------------------------------------------------------
+
+  /** Colours for underlines when returns share (or nearly share) one. */
+  PALETTE: ['#F7C449', '#5EC4E8', '#E86A5E', '#8BD46A', '#C98BE8', '#E8A25E', '#5EE8B8', '#E85EA8'],
+
+  /**
+   * One underline colour per return, `Map<id, css>`: the return's own LUNA colour when no
+   * earlier return in `list` has a colour close to it, otherwise the first palette colour not
+   * close to one already used. `list` is `[{ id, color }]` as {@link returns} gives it.
+   */
+  underlineColours(list) {
+    const rgb = (css) => {
+      if (css.startsWith('#')) return [1, 3, 5].map((k) => parseInt(css.slice(k, k + 2), 16));
+      return (css.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+    };
+    const near = (a, b) => {
+      const [x, y] = [rgb(a), rgb(b)];
+      return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 70;
+    };
+    const used = [];
+    const out = new Map();
+    for (const r of list) {
+      let c = r.color && !used.some((u) => near(u, r.color)) ? r.color : undefined;
+      c ??= Underline.PALETTE.find((p) => !used.some((u) => near(u, p))) ?? Underline.PALETTE[used.length % Underline.PALETTE.length];
+      used.push(c);
+      out.set(r.id, c);
+    }
+    return out;
+  },
+
+  /**
+   * Returns in the order the panel lists them: starred (by name, so a star carries to every
+   * session built from the same template) and the ones the track already sends to come first.
+   * Resolves to `{ top, rest }`; with no stars, `rest` is empty and `top` is everything.
+   */
+  splitReturns(list, starredNames) {
+    const stars = new Set(starredNames);
+    if (!stars.size) return { top: list, rest: [] };
+    const top = list.filter((r) => stars.has(r.name) || r.sent);
+    const rest = list.filter((r) => !stars.has(r.name) && !r.sent);
+    const rank = (r) => (stars.has(r.name) ? 0 : 1);
+    return { top: [...top].sort((a, b) => rank(a) - rank(b)), rest };
   },
 };
 
