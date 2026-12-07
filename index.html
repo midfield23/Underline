@@ -61,12 +61,17 @@
     .line .bar { flex: none; width: 24px; text-align: right; color: var(--luna-list-color-text-index); opacity: .6; font: 700 10px/25px var(--luna-list-font-family); font-variant-numeric: tabular-nums; cursor: pointer; }
     .line .bar:hover { opacity: 1; }
     .line .txt { flex: 1; min-width: 0; }
-    .w { padding: 1px 2px; border-radius: 2px; cursor: pointer; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+    .w { padding: 1px 2px; border-radius: 2px; cursor: pointer; }
     .w:hover { background: var(--luna-list-color-column-header); }
     .w.sel { background: var(--luna-list-color-selected-row); color: #fff; }
     .w.now { color: var(--now); }
-    .w.thrown { text-decoration-line: underline; }
+    /* Underlines: one 2 px line per return the word is thrown to, stacked under the word with 1 px gaps,
+       drawn as box-shadow strips (main.js builds --ul) so the word keeps its size and nothing is
+       positioned. Past three returns, a small +N follows the word; its tooltip names them all. */
+    .w.thrown { box-shadow: var(--ul); border-radius: 0; }
     .w.hit { box-shadow: inset 0 0 0 var(--stroke) var(--focus); }
+    .w.thrown.hit { box-shadow: inset 0 0 0 var(--stroke) var(--focus), var(--ul); }
+    .w[data-more]::after { content: attr(data-more); display: inline-block; width: 0; margin-left: 6px; font: 700 8px/1 var(--luna-list-font-family); vertical-align: -8px; color: var(--dim); white-space: nowrap; }
     body.peek .w { opacity: .3; }
     body.peek .w.hl { opacity: 1; }
     /* The remove button on an underlined word: a small cross at its top-right corner, shown while the word

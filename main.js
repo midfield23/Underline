@@ -113,6 +113,23 @@ function paintSelection() {
  * throws has a colour close to it. A word's tooltip names every return it goes to, slotted or
  * not, so throws made before a return left its slot still show.
  */
+const MAX_LINES = 3;
+const LINE = 2; // px per underline
+const GAP = 1; // px between underlines
+
+/** Stacked underlines as box-shadow strips under the word: a line per colour, gaps in the page's colour. */
+function underlineShadow(colours) {
+  const gap = 'var(--luna-list-color-list-body)';
+  const strips = [];
+  colours.forEach((c, k) => {
+    const top = k * (LINE + GAP);
+    if (k) strips.push(`0 ${top}px 0 0 ${gap}`);
+    strips.push(`0 ${top + LINE}px 0 0 ${c}`);
+  });
+  // A shadow listed first is drawn on top, so the strips go nearest first.
+  return strips.join(', ') || 'none';
+}
+
 function paintThrows() {
   if (!track) return;
   const list = returnsNow();
@@ -121,7 +138,9 @@ function paintThrows() {
   wordEls.forEach((el, i) => {
     const on = list.filter((r) => thrownOn.get(r.id).has(i));
     el.classList.toggle('thrown', on.length > 0);
-    el.style.textDecorationColor = on.length ? colours.get(on[0].id) : '';
+    el.style.setProperty('--ul', underlineShadow(on.slice(0, MAX_LINES).map((r) => colours.get(r.id))));
+    if (on.length > MAX_LINES) el.dataset.more = `+${on.length - MAX_LINES}`;
+    else delete el.dataset.more;
     el.title = on.length ? `Thrown to ${on.map((r) => r.name).join(', ')}` : '';
     const x = el.querySelector('.wx');
     if (x) x.title = on.length ? `Remove the underline: take “${transcript.words[i].word}” off ${on.map((r) => r.name).join(', ')}` : '';
