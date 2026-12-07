@@ -2,84 +2,158 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Underline</title>
+  <link rel="stylesheet" href="luna-list-tokens.css">
   <style>
-    :root { color-scheme: dark; --accent: #F7C449; --bg: #1b1b1b; --panel: #232323; --line: #2e2e2e; --dim: #8a8a8a; }
+    /* LUNA look from the ui-kit list-window tokens (luna-list-tokens.css, copied from the kit; do not edit it).
+       Underline is not a column list: the header follows the pattern's top tools and the bus picker its page menu.
+       The lyric sheet and the slot grid have no pattern; they reuse its surfaces, strokes, chip and type.
+       Lyrics are prose, so they are set at regular weight. */
+    :root { color-scheme: dark;
+      --L: var(--luna-list-color-border); --stroke: var(--luna-list-size-stroke); --r: var(--luna-list-size-radius);
+      --field: var(--luna-list-tools-field); --well: var(--luna-list-color-search-field);
+      --text: var(--luna-list-color-text-row); --dim: var(--luna-list-color-text-detail); --faint: #8A949B;
+      --label: var(--luna-list-color-text-header); --focus: var(--luna-list-footer-action-border);
+      --now: var(--luna-list-color-current); --bad: #ff7a70; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: #ddd; font: 13px -apple-system, Helvetica, sans-serif; display: flex; flex-direction: column; height: 100vh; user-select: none; }
-    header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-    header select, header input, header button, aside input { font: inherit; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 3px 8px; }
-    header button { cursor: pointer; }
-    header input[type=search] { width: 150px; }
-    #status { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--luna-list-color-list-body); color: var(--text);
+      font: var(--luna-list-font-weight) var(--luna-list-font-size)/1.4 var(--luna-list-font-family);
+      display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+    :where(button) { -webkit-appearance: none; appearance: none; margin: 0; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+    :focus { outline: none; }
+    :focus-visible { outline: var(--stroke) solid var(--focus); outline-offset: 1px; }
+    [hidden] { display: none !important; }
+
+    /* ---- header: the pattern's top tools, one row ---- */
+    header { flex: none; display: flex; align-items: center; gap: var(--luna-list-tools-gap); min-width: 0;
+      padding: var(--luna-list-tools-inset) var(--luna-list-tools-inset) var(--luna-list-tools-header-gap); border-bottom: var(--stroke) solid var(--L); }
+    .fld { flex: none; height: var(--luna-list-tools-height); background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--luna-list-tools-radius); color: var(--luna-list-tools-text); }
+    .fld:hover { color: var(--luna-list-tools-text-hover); }
+    .tbtn { padding: 0 10px; font-size: var(--luna-list-tools-toggle-font-size); text-transform: uppercase; white-space: nowrap; }
+    .tbtn:disabled { opacity: .4; cursor: default; }
+    /* A select without native chrome, marked as a menu by the pattern's small corner triangle. */
+    .sel-wrap { position: relative; }
+    .sel-wrap::after { content: ""; position: absolute; right: 4px; bottom: 4px; border-left: 6px solid transparent; border-bottom: 6px solid var(--label); pointer-events: none; }
+    #track { -webkit-appearance: none; appearance: none; font: inherit; color: var(--text); padding: 0 22px 0 9px; max-width: 160px; cursor: pointer; }
+    .search { position: relative; flex: 0 1 220px; min-width: var(--luna-list-tools-height); height: var(--luna-list-tools-height); background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--luna-list-tools-radius); }
+    .search::before { content: ""; position: absolute; left: 6px; top: 5px; width: 16px; height: 16px; background: var(--luna-list-icon-search) center / contain no-repeat; pointer-events: none; }
+    .search:focus-within { border-color: var(--focus); }
+    #find { width: 100%; height: 100%; padding: 0 8px 0 28px; border: 0; border-radius: inherit; background: transparent; color: var(--text); font: inherit; outline: none; }
+    #find::-webkit-search-cancel-button { filter: grayscale(1); }
+    #status { flex: 1; min-width: 0; text-align: right; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
     .wrap { flex: 1; display: flex; min-height: 0; }
 
-    /* Lyrics: a lyric sheet in as many columns as the panel is wide. */
-    #lyrics { flex: 1; overflow: auto; padding: 6px 14px 14px; }
-    /* Columns on an inner sheet of natural height, so they balance and the panel scrolls down, not sideways. */
-    .sheet { column-width: 340px; column-gap: 28px; column-rule: 1px solid var(--line); }
+    /* ---- lyric sheet (no pattern) ---- */
+    #lyrics { flex: 1; min-width: 0; overflow: auto; padding: 6px 14px 14px; }
+    /* Columns on an inner sheet of natural height, so they balance and the panel scrolls down. Where
+       columns are not drawn the sheet is one column, which reads the same. */
+    .sheet { column-width: 340px; column-gap: 28px; column-rule: var(--stroke) solid var(--luna-list-color-column-header); }
     .sec { margin-bottom: 10px; }
-    .sec h3 { margin: 6px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); display: flex; gap: 6px; align-items: center; break-after: avoid; }
-    .sec h3 .mk { width: 8px; height: 8px; border-radius: 2px; background: #555; }
-    .line { display: flex; gap: 8px; line-height: 1.9; break-inside: avoid; }
-    .line .bar { flex: none; width: 26px; text-align: right; color: #5c5c5c; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
-    .line .bar:hover { color: var(--dim); }
-    .line .txt { flex: 1; }
-    .w { padding: 1px 2px; border-radius: 3px; cursor: pointer; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-    .w:hover { background: #2f2f2f; }
-    .w.sel { background: #4a4024; color: #fff; }
-    .w.now { color: var(--accent); }
+    .sec h3 { margin: 6px 0 2px; font-size: var(--luna-list-font-size); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--label); display: flex; gap: 8px; align-items: center; break-after: avoid; }
+    /* The pattern's color chip, in the marker's own color. */
+    .chip { flex: none; width: var(--luna-list-chip-fill); height: var(--luna-list-chip-fill); margin: var(--stroke); background: var(--luna-list-color-selected-row);
+      box-shadow: 0 0 0 var(--stroke) var(--L); border-radius: var(--luna-list-chip-radius); }
+    .sec h3 .chip { width: 8px; height: 8px; }
+    .line { display: flex; gap: 8px; break-inside: avoid; font: 400 13px/1.95 var(--luna-list-font-family); }
+    .line .bar { flex: none; width: 24px; text-align: right; color: var(--luna-list-color-text-index); opacity: .6; font: 700 10px/25px var(--luna-list-font-family); font-variant-numeric: tabular-nums; cursor: pointer; }
+    .line .bar:hover { opacity: 1; }
+    .line .txt { flex: 1; min-width: 0; }
+    .w { padding: 1px 2px; border-radius: 2px; cursor: pointer; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+    .w:hover { background: var(--luna-list-color-column-header); }
+    .w.sel { background: var(--luna-list-color-selected-row); color: #fff; }
+    .w.now { color: var(--now); }
     .w.thrown { text-decoration-line: underline; }
-    .w.hit { outline: 1px solid var(--accent); }
-    body.peek .w { opacity: .35; }
+    .w.hit { box-shadow: inset 0 0 0 var(--stroke) var(--focus); }
+    body.peek .w { opacity: .3; }
     body.peek .w.hl { opacity: 1; }
+    .empty { color: var(--dim); font-weight: 400; padding: 20px 4px; }
 
-    /* Returns */
-    aside { width: 300px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
-    .controls { padding: 8px 10px 6px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; color: var(--dim); }
-    .controls label { display: flex; align-items: center; gap: 5px; }
-    .controls input { width: 58px; }
-    #returns { flex: 1; overflow: auto; padding: 4px 6px; }
-    .ret { display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: 4px; cursor: pointer; }
-    .ret:hover { background: #2c2c2c; }
-    .ret .key { width: 12px; color: #5c5c5c; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
-    .ret .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; background: #666; }
-    .ret .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ret.sent .name { color: #fff; font-weight: 600; }
-    .ret .n { font-size: 11px; font-weight: 600; min-width: 16px; text-align: right; text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-    .ret .x, .ret .star { background: none; border: 0; color: #666; cursor: pointer; font-size: 13px; padding: 0 2px; line-height: 1; }
-    .ret .x { visibility: hidden; }
-    .ret .x.on { visibility: visible; color: #bbb; }
-    .ret .x:hover { color: #fff; }
-    .ret .star.on { color: var(--accent); }
-    .ret .star:not(.on) { visibility: hidden; }
-    .ret:hover .star { visibility: visible; }
-    #more { font: inherit; font-size: 11px; background: none; border: 0; color: var(--dim); cursor: pointer; padding: 8px 6px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
-    #more:hover { color: #ddd; }
-    .hint { color: #777; font-size: 11px; padding: 4px 6px 8px; line-height: 1.5; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-    #notice { color: var(--accent); font-size: 12px; min-height: 18px; padding: 6px 10px 8px; border-top: 1px solid var(--line); }
-    #notice.err { color: #E86A5E; }
-    .empty { color: var(--dim); padding: 20px 4px; }
+    /* ---- returns: settings, the slot grid, the last action (no pattern) ---- */
+    aside { flex: none; width: 300px; border-left: var(--stroke) solid var(--L); display: flex; flex-direction: column; min-height: 0; }
+    .band { flex: none; height: var(--luna-list-size-header-height); display: flex; align-items: center; justify-content: center; background: var(--luna-list-color-column-header);
+      border-bottom: var(--stroke) solid var(--L); color: var(--luna-list-footer-heading); text-transform: uppercase; letter-spacing: .04em; }
+    .settings { flex: none; display: flex; gap: 12px; padding: 8px var(--luna-list-footer-inset); color: var(--luna-list-footer-label); }
+    .settings label { display: flex; align-items: center; gap: 6px; }
+    .settings input { width: 56px; height: var(--luna-list-footer-field-height); background: var(--luna-list-footer-field); border: var(--stroke) solid var(--L); border-radius: var(--r);
+      color: var(--text); font: inherit; padding: 0 6px; }
+    .settings input:focus { border-color: var(--focus); outline: none; }
+    #slots { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0 var(--luna-list-footer-inset) 8px; }
+    .slot { position: relative; height: 66px; min-width: 0; background: var(--well); border: var(--stroke) solid var(--L); border-radius: var(--r);
+      display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; }
+    .slot:hover { background: var(--luna-list-color-column-header); }
+    /* The whole slot is its throw button; what it shows lets clicks through to it. */
+    .slot .main { position: absolute; inset: 0; border-radius: inherit; }
+    .slot .main:focus-visible { outline-offset: -2px; }
+    .slot .strip, .slot .key, .slot .name, .slot .n, .slot .plus { pointer-events: none; position: relative; }
+    .slot .strip { flex: none; height: 4px; background: var(--luna-list-color-selected-row); }
+    .slot .key { position: absolute !important; left: 5px; top: 7px; font-size: 10px; color: var(--luna-list-color-text-index); }
+    .slot .name { margin: 20px 5px 0; max-height: 26px; overflow: hidden; line-height: 13px; overflow-wrap: anywhere; color: var(--text); }
+    .slot.sent .name::after { content: " •"; color: var(--label); }
+    .slot .n { position: absolute !important; right: 5px; bottom: 4px; font-size: 10px; text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+    .slot.empty-slot { border-style: dashed; border-color: #34383B; background: transparent; align-items: center; justify-content: center; color: var(--faint); }
+    .slot.empty-slot:hover { color: var(--text); background: var(--luna-list-color-column-header); }
+    .slot.empty-slot .plus { font-size: 16px; line-height: 1; }
+    .slot.empty-slot .key { top: 4px; }
+    .slot.missing .name { color: var(--faint); font-style: italic; }
+    /* Corner controls on a loaded slot: the bus menu, and remove when selected words are thrown there. */
+    .slot .opt, .slot .x { position: absolute; top: 5px; width: 16px; height: 16px; border-radius: 2px; display: flex; align-items: center; justify-content: center;
+      color: var(--luna-list-tools-text); opacity: 0; z-index: 1; }
+    .slot .opt { right: 3px; }
+    .slot .x { right: 20px; font-size: 10px; }
+    .slot:hover .opt, .slot:focus-within .opt, .slot .opt:focus-visible, .slot .opt[aria-expanded="true"] { opacity: 1; }
+    .slot .x.on { opacity: 1; }
+    .slot .opt:hover, .slot .x:hover { background: var(--field); color: var(--luna-list-tools-text-hover); }
+    .slot .opt::before { content: ""; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; }
+    .slot .x::before { content: "✕"; }
+    .hint { flex: none; padding: 0 var(--luna-list-footer-inset) 8px; color: var(--faint); font-weight: 400; line-height: 1.5; }
+    #notice { flex: none; margin-top: auto; min-height: 30px; padding: 7px var(--luna-list-footer-inset); border-top: var(--stroke) solid var(--L); color: var(--dim); font-weight: 400; overflow-wrap: anywhere; }
+    #notice.err { color: var(--bad); }
+
+    /* ---- the bus picker: the pattern's page menu, with search ---- */
+    #picker { position: fixed; z-index: 10; width: 240px; display: flex; flex-direction: column; background: var(--luna-list-color-column-header);
+      border: var(--stroke) solid var(--L); border-radius: var(--r); padding: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+    #picker .search { flex: none; margin-bottom: 4px; }
+    #picker-list { overflow: auto; min-height: 0; }
+    #picker-list [role=option], #picker .act { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--luna-list-size-row-height); padding: 0 8px; border-radius: 2px;
+      color: var(--text); white-space: nowrap; cursor: pointer; }
+    #picker-list [role=option] .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #picker-list [role=option] .in { color: var(--luna-list-color-text-index); font-size: 10px; }
+    #picker-list [role=option][aria-selected="true"] { background: var(--luna-list-color-selected-row); }
+    #picker-list [role=option].current::after { content: "✓"; color: var(--label); }
+    #picker .acts { flex: none; border-top: var(--stroke) solid var(--L); margin-top: 4px; padding-top: 4px; }
+    #picker .act:hover, #picker .act:focus-visible { background: var(--luna-list-color-selected-row); outline: none; }
+    #picker .act:disabled { opacity: .4; cursor: default; background: none; }
+    #picker .none { color: var(--dim); font-weight: 400; padding: 6px 8px; }
   </style>
 </head>
 <body>
   <header>
-    <select id="track" title="Vocal track"></select>
-    <button id="first" title="Select the first word of every line">First words</button>
-    <button id="last" title="Select the last word of every line">Last words</button>
-    <input id="find" type="search" placeholder="Find words" title="Return selects every match, Escape clears" spellcheck="false">
-    <div id="status">connecting...</div>
+    <div class="sel-wrap"><select id="track" class="fld" aria-label="Vocal track" title="Vocal track"></select></div>
+    <button id="first" class="fld tbtn" type="button" title="Select the first word of every line">First words</button>
+    <button id="last" class="fld tbtn" type="button" title="Select the last word of every line">Last words</button>
+    <div class="search"><input id="find" type="search" aria-label="Find words" title="Find words: Return selects every match, Escape clears" autocomplete="off" spellcheck="false"></div>
+    <div id="status" role="status">Connecting…</div>
   </header>
   <div class="wrap">
-    <main id="lyrics"></main>
-    <aside>
-      <div class="controls">
-        <label title="Send level over the thrown words">Level <input id="level" type="number" min="-60" max="12" step="0.5" value="0"> dB</label>
-        <label title="How long the send stays open after each word, so its decay reaches the effect. It closes early rather than let the next word in.">Hold <input id="hold" type="number" min="0" max="1000" step="10" value="120"> ms</label>
+    <main id="lyrics" aria-label="Lyrics"></main>
+    <aside aria-label="Returns">
+      <div class="band">Returns</div>
+      <div class="settings">
+        <label title="Send level over the thrown words">Level <input id="level" type="number" min="-60" max="12" step="0.5" value="0" aria-label="Send level in dB"> dB</label>
+        <label title="How long the send stays open after each word, so its decay reaches the effect. It closes early rather than let the next word in.">Hold <input id="hold" type="number" min="0" max="1000" step="10" value="120" aria-label="Hold in milliseconds"> ms</label>
       </div>
-      <div id="returns"></div>
-      <div id="notice"></div>
+      <div id="slots" role="group" aria-label="Return slots"></div>
+      <div class="hint" id="hint"></div>
+      <div id="notice" role="status"></div>
     </aside>
+  </div>
+  <div id="picker" role="dialog" aria-label="Load a return" hidden>
+    <div class="search"><input id="picker-find" type="search" aria-label="Filter returns" autocomplete="off" spellcheck="false" role="combobox" aria-controls="picker-list" aria-expanded="true"></div>
+    <div id="picker-list" role="listbox" aria-label="Returns"></div>
+    <div class="acts"><button class="act" id="picker-clear" type="button">Empty this slot</button></div>
   </div>
   <script src="vendor/luna.global.js"></script>
   <script src="logic.js"></script>

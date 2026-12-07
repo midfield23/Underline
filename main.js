@@ -4,7 +4,8 @@
 
 const $ = (id) => document.getElementById(id);
 const U = globalThis.Underline;
-const STARS_KEY = 'com.tobaccoroadstudios.underline.stars';
+// The last slot layout by return name, to seed a session that has none yet.
+const LAST_LAYOUT_KEY = 'com.tobaccoroadstudios.underline.last-slots';
 
 let luna;
 let session;
@@ -14,8 +15,7 @@ let selected = new Set();
 let anchor = null; // the word a shift-click extends from
 let wordEls = [];
 let nowIdx = -1;
-let showAll = false;
-let shown = []; // returns listed, in order: number keys throw to the first nine
+let slotIds = U.normalSlots([]); // a bus id or null per slot
 let thrownOn = new Map(); // return id -> Set of word indices
 let sessionReleases = [];
 let trackReleases = [];
@@ -26,18 +26,14 @@ const notice = (text, err = false) => {
   $('notice').classList.toggle('err', err);
 };
 
-// Stars are kept by return name in this browser, so they carry to every session of a template.
-const loadStars = () => { try { return JSON.parse(localStorage.getItem(STARS_KEY)) ?? []; } catch { return []; } };
-let stars = loadStars();
-const saveStars = () => { try { localStorage.setItem(STARS_KEY, JSON.stringify(stars)); } catch {} };
-
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const returnsNow = () => (session ? U.returns(session, track) : []);
 
 function barOf(tick) {
   try { return session.musical.timeline.barBeat(tick).bar; } catch { return undefined; }
 }
 
-// ---- rendering ---------------------------------------------------------------------------
+// ---- lyrics ------------------------------------------------------------------------------
 
 function renderLyrics() {
   const root = $('lyrics');
@@ -66,7 +62,7 @@ function renderLyrics() {
       sec.className = 'sec';
       if (m && m !== marker) {
         const h = document.createElement('h3');
-        h.innerHTML = '<span class="mk"></span><span></span>';
+        h.innerHTML = '<span class="chip"></span><span></span>';
         h.lastChild.textContent = m.name.value ?? '';
         const c = U.colorCss(m.color?.value);
         if (c) h.firstChild.style.background = c;
@@ -107,21 +103,23 @@ function paintSelection() {
   paintRemovable();
 }
 
-/** Show a return's remove button when some selected word is thrown there. */
+/** Show a slot's remove button when some selected word is thrown to its return. */
 function paintRemovable() {
-  for (const row of document.querySelectorAll('.ret')) {
-    const on = [...(thrownOn.get(row.dataset.bus) ?? [])].some((i) => selected.has(i));
-    row.querySelector('.x').classList.toggle('on', on);
+  for (const el of document.querySelectorAll('.slot[data-bus]')) {
+    const on = [...(thrownOn.get(el.dataset.bus) ?? [])].some((i) => selected.has(i));
+    const x = el.querySelector('.x');
+    if (x) { x.classList.toggle('on', on); x.disabled = !on; }
   }
 }
 
 /**
  * Underline each thrown word: one colour per return, LUNA's own unless another return with
- * throws has a colour close to it. A word's tooltip names every return it goes to.
+ * throws has a colour close to it. A word's tooltip names every return it goes to, slotted or
+ * not, so throws made before a return left its slot still show.
  */
 function paintThrows() {
   if (!track) return;
-  const list = U.returns(session, track);
+  const list = returnsNow();
   thrownOn = new Map(list.map((r) => [r.id, U.thrownWords(U.sendTo(track, r.id), transcript.words)]));
   const colours = U.underlineColours(list.filter((r) => thrownOn.get(r.id).size));
   wordEls.forEach((el, i) => {
@@ -130,80 +128,13 @@ function paintThrows() {
     el.style.textDecorationColor = on.length ? colours.get(on[0].id) : '';
     el.title = on.length ? `Thrown to ${on.map((r) => r.name).join(', ')}` : '';
   });
-  for (const row of document.querySelectorAll('.ret')) {
-    const n = row.querySelector('.n');
-    const count = thrownOn.get(row.dataset.bus)?.size ?? 0;
+  for (const el of document.querySelectorAll('.slot[data-bus]')) {
+    const n = el.querySelector('.n');
+    const count = thrownOn.get(el.dataset.bus)?.size ?? 0;
     n.textContent = count || '';
-    n.style.textDecorationColor = colours.get(row.dataset.bus) ?? '';
-    n.title = count ? `${plural(count, 'word')} thrown here` : '';
+    n.style.textDecorationColor = colours.get(el.dataset.bus) ?? '';
   }
   paintRemovable();
-}
-
-function returnRow(r, key) {
-  const row = document.createElement('div');
-  row.className = r.sent ? 'ret sent' : 'ret';
-  row.dataset.bus = r.id;
-  row.title = `Throw the selected words to ${r.name}${key ? ` (key ${key})` : ''}`;
-  row.innerHTML = '<span class="key"></span><span class="sw"></span><span class="name"></span><span class="n"></span><button class="x" title="Take the selected words off this return">✕</button><button class="star">★</button>';
-  row.querySelector('.key').textContent = key ?? '';
-  if (r.color) row.querySelector('.sw').style.background = r.color;
-  row.querySelector('.name').textContent = r.name;
-  const star = row.querySelector('.star');
-  const starred = stars.includes(r.name);
-  star.classList.toggle('on', starred);
-  star.title = starred ? 'Unstar' : 'Star: keep this return at the top, in every session';
-  star.onclick = (e) => {
-    e.stopPropagation();
-    stars = starred ? stars.filter((s) => s !== r.name) : [...stars, r.name];
-    saveStars();
-    renderReturns();
-  };
-  row.querySelector('.x').onclick = (e) => {
-    e.stopPropagation();
-    removeThrows([r]);
-  };
-  row.onclick = () => applyThrow(r);
-  row.onmouseenter = () => peek(r.id);
-  row.onmouseleave = () => peek(null);
-  return row;
-}
-
-/** While a return row is hovered, dim every word not thrown to it. */
-function peek(busId) {
-  const hits = busId ? thrownOn.get(busId) ?? new Set() : new Set();
-  document.body.classList.toggle('peek', hits.size > 0);
-  wordEls.forEach((el, i) => el.classList.toggle('hl', hits.has(i)));
-}
-
-function renderReturns() {
-  const root = $('returns');
-  root.innerHTML = '';
-  const list = session ? U.returns(session, track) : [];
-  shown = [];
-  if (!list.length) {
-    root.innerHTML = '<div class="empty">No return buses in this session.</div>';
-    return;
-  }
-  if (!stars.length) {
-    const hint = document.createElement('div');
-    hint.className = 'hint';
-    hint.textContent = 'Star (★ on hover) the returns you throw to. They stay at the top, numbered for keys 1–9, and the rest fold away.';
-    root.appendChild(hint);
-  }
-  const { top, rest } = U.splitReturns(list, stars);
-  shown = showAll ? [...top, ...rest] : top;
-  top.forEach((r, k) => root.appendChild(returnRow(r, k < 9 ? k + 1 : undefined)));
-  if (rest.length) {
-    const more = document.createElement('button');
-    more.id = 'more';
-    more.textContent = showAll ? 'Fewer returns ▴' : `More returns (${rest.length}) ▾`;
-    more.onclick = () => { showAll = !showAll; renderReturns(); };
-    root.appendChild(more);
-    if (showAll) rest.forEach((r) => root.appendChild(returnRow(r)));
-  }
-  paintSelection();
-  paintThrows();
 }
 
 function paintNow() {
@@ -217,6 +148,221 @@ function paintNow() {
   // Follow the singer while LUNA plays.
   if (i >= 0 && session.transport.playing.value) wordEls[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+
+// ---- slots -------------------------------------------------------------------------------
+
+function slotEl(k, r, id) {
+  const key = k + 1;
+  const el = document.createElement('div');
+  el.className = 'slot';
+  if (!id) {
+    el.classList.add('empty-slot');
+    el.innerHTML = '<button class="main" type="button"></button><span class="key"></span><span class="plus" aria-hidden="true">+</span>';
+    el.querySelector('.key').textContent = key;
+    const main = el.querySelector('.main');
+    main.setAttribute('aria-label', `Slot ${key}: empty. Load a return`);
+    main.title = 'Load a return into this slot';
+    main.onclick = () => openPicker(k, main);
+    return el;
+  }
+  el.dataset.bus = id;
+  if (!r) el.classList.add('missing');
+  if (r?.sent) el.classList.add('sent');
+  el.innerHTML = '<button class="main" type="button"></button><span class="strip"></span><span class="key"></span><span class="name"></span><span class="n"></span>'
+    + '<button class="x" type="button" disabled></button><button class="opt" type="button" aria-haspopup="dialog" aria-expanded="false"></button>';
+  el.querySelector('.key').textContent = key;
+  el.querySelector('.name').textContent = r ? r.name : 'Missing';
+  if (r?.color) el.querySelector('.strip').style.background = r.color;
+  const main = el.querySelector('.main');
+  const opt = el.querySelector('.opt');
+  const x = el.querySelector('.x');
+  const name = r?.name ?? 'a missing return';
+  main.setAttribute('aria-label', `Slot ${key}: ${name}. Throw the selected words${r?.sent ? '. The track already sends here' : ''}`);
+  main.title = r ? `Throw the selected words to ${r.name} (key ${key})${r.sent ? '\n• the track already sends here' : ''}` : 'This return is no longer in the session. Load another.';
+  main.onclick = () => (r ? applyThrow(r) : openPicker(k, main));
+  el.oncontextmenu = (e) => { e.preventDefault(); openPicker(k, opt); };
+  opt.setAttribute('aria-label', `Change the return in slot ${key}`);
+  opt.title = 'Change or empty this slot';
+  opt.onclick = () => openPicker(k, opt);
+  x.setAttribute('aria-label', `Take the selected words off ${name}`);
+  x.title = `Take the selected words off ${name}`;
+  x.onclick = () => r && removeThrows([r]);
+  el.onmouseenter = () => peek(id);
+  el.onmouseleave = () => peek(null);
+  return el;
+}
+
+function renderSlots() {
+  const root = $('slots');
+  root.innerHTML = '';
+  const list = returnsNow();
+  slotIds.forEach((id, k) => root.appendChild(slotEl(k, list.find((r) => r.id === id), id)));
+  const loaded = slotIds.some(Boolean);
+  $('hint').textContent = !session ? '' : !list.length
+    ? 'This session has no return buses.'
+    : loaded
+      ? 'Click a slot, or press its number, to throw the selected words. ▾ or right-click changes a slot. Delete takes the selected words off every return.'
+      : 'Click a slot to load one of your returns into it.';
+  paintSelection();
+  paintThrows();
+}
+
+/** While a slot is hovered, dim every word not thrown to its return. */
+function peek(busId) {
+  const hits = busId ? thrownOn.get(busId) ?? new Set() : new Set();
+  document.body.classList.toggle('peek', hits.size > 0);
+  wordEls.forEach((el, i) => el.classList.toggle('hl', hits.has(i)));
+}
+
+/** Put `busId` (or nothing) in slot `k`. A return lives in one slot, so it leaves any other. */
+async function setSlot(k, busId) {
+  const next = slotIds.map((id, j) => (j !== k && busId && id === busId ? null : id));
+  next[k] = busId;
+  slotIds = U.normalSlots(next);
+  renderSlots();
+  try { localStorage.setItem(LAST_LAYOUT_KEY, JSON.stringify(U.slotNames(returnsNow(), slotIds))); } catch {}
+  await saveLayout();
+}
+
+// Saves run one at a time, each writing the layout as it is then: two quick changes would
+// otherwise both create the stored field, and LUNA keeps the first. While any is pending, the
+// session's echo of an earlier save is not the latest layout, so it is not applied.
+let saving = Promise.resolve();
+let pendingSaves = 0;
+function saveLayout() {
+  const bound = session;
+  pendingSaves += 1;
+  saving = saving
+    .then(() => (session === bound ? U.saveSlots(bound, slotIds) : undefined))
+    .catch((e) => notice(`Could not save the slots in the session: ${e.message}`, true))
+    .finally(() => { pendingSaves -= 1; });
+  return saving;
+}
+
+async function loadSlotLayout() {
+  let ids = U.normalSlots([]);
+  let stored = false;
+  try {
+    ({ ids, stored } = await U.loadSlots(session));
+  } catch (e) {
+    notice(`Could not read the slots from the session: ${e.message}`, true);
+    stored = true; // do not overwrite what we could not read
+  }
+  if (!stored) {
+    let names = [];
+    try { names = JSON.parse(localStorage.getItem(LAST_LAYOUT_KEY)) ?? []; } catch {}
+    const seeded = U.slotsFromNames(returnsNow(), names);
+    if (seeded.some(Boolean)) {
+      slotIds = seeded;
+      renderSlots();
+      saveLayout();
+      return;
+    }
+  }
+  slotIds = ids;
+  renderSlots();
+}
+
+// ---- the bus picker ----------------------------------------------------------------------
+
+let picker = null; // { k, opener, items, active }
+
+function openPicker(k, opener) {
+  closePicker(false);
+  picker = { k, opener, items: [], active: 0 };
+  opener.setAttribute?.('aria-expanded', 'true');
+  const box = $('picker');
+  box.hidden = false;
+  $('picker-find').value = '';
+  $('picker-clear').disabled = !slotIds[k];
+  fillPicker();
+  // Below the slot, or above it when there is more room there, kept inside the window.
+  const at = opener.closest('.slot').getBoundingClientRect();
+  const below = innerHeight - at.bottom - 6;
+  const above = at.top - 6;
+  box.style.maxHeight = `${Math.max(120, Math.max(below, above))}px`;
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  box.style.left = `${Math.max(4, Math.min(at.left, innerWidth - w - 4))}px`;
+  box.style.top = `${below >= h || below >= above ? at.bottom + 2 : Math.max(4, at.top - h - 2)}px`;
+  $('picker-find').focus();
+}
+
+function fillPicker() {
+  const list = $('picker-list');
+  list.innerHTML = '';
+  const q = $('picker-find').value.trim().toLowerCase();
+  picker.items = returnsNow().filter((r) => !q || r.name.toLowerCase().includes(q));
+  picker.active = Math.max(0, Math.min(picker.active, picker.items.length - 1));
+  if (!picker.items.length) {
+    list.innerHTML = '<div class="none">No return matches.</div>';
+    $('picker-find').removeAttribute('aria-activedescendant');
+    return;
+  }
+  picker.items.forEach((r, j) => {
+    const o = document.createElement('div');
+    o.setAttribute('role', 'option');
+    o.id = `pick-${j}`;
+    o.innerHTML = '<span class="chip"></span><span class="t"></span><span class="in"></span>';
+    if (r.color) o.querySelector('.chip').style.background = r.color;
+    o.querySelector('.t').textContent = r.name;
+    const at = slotIds.indexOf(r.id);
+    if (at === picker.k) o.classList.add('current');
+    else if (at >= 0) o.querySelector('.in').textContent = `slot ${at + 1}`;
+    o.onmousemove = () => { if (picker.active !== j) { picker.active = j; markActive(); } };
+    o.onclick = () => pick(r);
+    list.appendChild(o);
+  });
+  markActive();
+}
+
+function markActive() {
+  const opts = $('picker-list').querySelectorAll('[role=option]');
+  opts.forEach((o, j) => o.setAttribute('aria-selected', String(j === picker.active)));
+  opts[picker.active]?.scrollIntoView({ block: 'nearest' });
+  $('picker-find').setAttribute('aria-activedescendant', `pick-${picker.active}`);
+}
+
+function pick(r) {
+  const k = picker.k;
+  closePicker(true);
+  setSlot(k, r?.id ?? null);
+}
+
+function closePicker(refocus) {
+  if (!picker) return;
+  const { opener } = picker;
+  picker = null;
+  $('picker').hidden = true;
+  opener.setAttribute?.('aria-expanded', 'false');
+  if (refocus && opener.isConnected) opener.focus();
+}
+
+$('picker-find').addEventListener('input', () => { picker.active = 0; fillPicker(); });
+// Keys the picker handles; Escape is claimed only while it is open, inside it.
+$('picker').addEventListener('keydown', (e) => {
+  if (!picker) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const n = picker.items.length;
+    if (n) picker.active = (picker.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    markActive();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    if (e.target === $('picker-find')) return;
+    picker.active = e.key === 'Home' ? 0 : picker.items.length - 1;
+    markActive();
+  } else if (e.key === 'Enter') {
+    if (e.target.closest('.acts')) return;
+    if (picker.items[picker.active]) pick(picker.items[picker.active]);
+  } else if (e.key === 'Escape') {
+    closePicker(true);
+  } else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
+$('picker-clear').onclick = () => pick(null);
+document.addEventListener('pointerdown', (e) => {
+  if (picker && !$('picker').contains(e.target) && e.target !== picker.opener) closePicker(false);
+});
 
 // ---- actions -----------------------------------------------------------------------------
 
@@ -252,7 +398,7 @@ async function applyThrow(r) {
     if (res.modeChanged) notes.push(`${track.name.value} automation set to Read so the throw plays.`);
     notice(notes.join(' '));
     await watchSends();
-    if (res.assigned) renderReturns();
+    if (res.assigned) renderSlots();
   } catch (e) {
     notice(e.message, true);
   }
@@ -262,7 +408,7 @@ async function applyThrow(r) {
 async function removeThrows(list) {
   const phrases = currentPhrases();
   if (!phrases.length) return;
-  const targets = (list ?? U.returns(session, track)).filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => selected.has(i)));
+  const targets = (list ?? returnsNow()).filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => selected.has(i)));
   if (!targets.length) {
     notice('The selected words are not thrown anywhere.', true);
     return;
@@ -317,17 +463,18 @@ $('find').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     select(U.find(transcript.words, $('find').value), { seek: false });
     e.preventDefault();
-  } else if (e.key === 'Escape') {
+  } else if (e.key === 'Escape' && $('find').value) {
     $('find').value = '';
     $('find').dispatchEvent(new Event('input'));
+    e.preventDefault();
   }
 });
-// Keys while no field has focus: 1-9 throw to the numbered returns, Delete takes the selected
-// words off every return, Escape clears the selection. Anything else goes on to LUNA.
+// Keys while no field has focus: 1-8 throw to the slots, Delete takes the selected words off
+// every return, Escape clears the selection. Anything else goes on to LUNA.
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest?.('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (/^[1-9]$/.test(e.key) && selected.size) {
-    const r = shown[Number(e.key) - 1];
+  if (picker || e.target.closest?.('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-8]$/.test(e.key) && selected.size) {
+    const r = returnsNow().find((x) => x.id === slotIds[Number(e.key) - 1]);
     if (r) { applyThrow(r); e.preventDefault(); }
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
     removeThrows();
@@ -362,8 +509,11 @@ async function rebuildTranscript() {
   await new Promise((r) => setTimeout(r, 150));
   rebuildQueued = false;
   if (!track) return;
-  $('status').textContent = 'placing words...';
-  transcript = await U.transcript(session, track);
+  const bound = session;
+  $('status').textContent = 'Placing words…';
+  const t = await U.transcript(session, track);
+  if (session !== bound) return; // a session change while placing words
+  transcript = t;
   selected = new Set([...selected].filter((i) => i < transcript.words.length));
   renderLyrics();
   $('status').textContent = `${session.name.value} · ${plural(transcript.words.length, 'word')}`;
@@ -378,13 +528,14 @@ async function bindTrack(t) {
   transcript = { lines: [], words: [] };
   if (!track) {
     renderLyrics();
+    renderSlots();
     return;
   }
   const lane = session.playlistFor(track);
   if (lane) trackReleases.push(lane.clips.onChange(rebuildTranscript));
   trackReleases.push(track.automationMode.onChange(paintThrows));
   await watchSends();
-  renderReturns();
+  renderSlots();
   await rebuildTranscript();
 }
 
@@ -394,37 +545,72 @@ async function fillTracks() {
   const keepId = track?.id;
   sel.innerHTML = '';
   for (const t of tracks) sel.appendChild(new Option(t.name.value ?? t.id, t.id));
+  sel.disabled = !tracks.length;
   const next = tracks.find((t) => t.id === keepId) ?? tracks[0];
   if (next) sel.value = next.id;
   if (next?.id !== keepId || !next) await bindTrack(next);
 }
 
 async function bindSession() {
+  closePicker(false);
   release(sessionReleases);
   release(trackReleases);
   track = undefined;
+  slotIds = U.normalSlots([]);
+  notice('');
   session = luna.sessions.current();
   if (!session) {
-    $('status').textContent = 'no session open';
+    $('status').textContent = 'No session open';
     $('track').innerHTML = '';
     renderLyrics();
-    renderReturns();
+    renderSlots();
     return;
   }
+  const bound = session;
   await session.ready();
   const quiet = (p) => Promise.resolve(p).catch(() => {});
   await Promise.all([session.lyrics.load(), session.buses.load?.(), session.markers.load?.(), session.musical.ready?.()].map(quiet));
-  $('status').textContent = 'reading routing...';
+  $('status').textContent = 'Reading routing…';
   await U.loadRouting(session);
+  if (session !== bound) return;
   $('status').textContent = session.name.value ?? session.uid;
-  renderReturns();
-  sessionReleases.push(session.buses.onChange(renderReturns));
+  await loadSlotLayout();
+  const stored = session.storage.context(U.STORE).value('slots', 'buses');
+  sessionReleases.push(stored.onChange(() => {
+    // Another client, or a reopened session, changed the layout.
+    if (!pendingSaves && Array.isArray(stored.value)) { slotIds = U.normalSlots(stored.value); renderSlots(); }
+  }));
+  sessionReleases.push(session.buses.onChange(renderSlots));
   sessionReleases.push(session.markers.onChange(renderLyrics));
   sessionReleases.push(session.musical.timeline.onChange(renderLyrics));
   sessionReleases.push(session.lyrics.onChange(async () => { await fillTracks(); await rebuildTranscript(); }));
   sessionReleases.push(session.tracks.onChange(fillTracks));
   sessionReleases.push(session.transport.location.onChange(paintNow));
   await fillTracks();
+}
+
+// LUNA reports a session change through both sessions.focused and sessions.items, and a
+// session opened from a template may not answer until it has finished loading. So rebinds run
+// one at a time, and a failed one is retried while a session is open (as Margin does).
+let binding = Promise.resolve();
+let bindFailures = 0;
+const BIND_RETRIES = 6;
+function rebind() {
+  binding = binding.then(bindSession).then(
+    () => { bindFailures = 0; },
+    (e) => {
+      if (luna.sessions.current() && bindFailures < BIND_RETRIES) {
+        bindFailures += 1;
+        $('status').textContent = 'Opening session…';
+        console.warn('rebind failed, retrying', e);
+        setTimeout(rebind, 500 * bindFailures);
+      } else {
+        bindFailures = 0;
+        $('status').textContent = e.message ?? String(e);
+      }
+    },
+  );
+  return binding;
 }
 
 async function connect() {
@@ -434,19 +620,20 @@ async function connect() {
       luna = await Luna.connect();
       break;
     } catch (e) {
-      $('status').textContent = e instanceof Luna.NotRunning ? 'waiting for LUNA...' : e.message;
+      $('status').textContent = e instanceof Luna.NotRunning ? 'Waiting for LUNA…' : e.message;
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
   // LUNA's undo, redo, play and record keys, for any key this page does not handle.
   Luna.bindShortcuts(luna);
   await luna.sessions.ready();
-  luna.sessions.focused.onChange(bindSession);
-  luna.sessions.items.onChange(bindSession);
+  luna.sessions.focused.onChange(rebind);
+  luna.sessions.items.onChange(rebind);
   luna.status.onChange(() => {
-    if (luna.status.value === 'disconnected') $('status').textContent = 'reconnecting...';
+    if (luna.status.value === 'disconnected') $('status').textContent = 'Reconnecting…';
   });
-  await bindSession();
+  await rebind();
 }
 
+renderSlots();
 connect();

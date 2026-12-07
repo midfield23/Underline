@@ -201,6 +201,18 @@ describe('throws', () => {
   });
 });
 
+describe('slots', () => {
+  it('saves the layout in the session and reads it back', async () => {
+    const { luna, session } = await withVocal();
+    expect(await U.loadSlots(session)).toEqual({ ids: Array(8).fill(null), stored: false });
+    await U.saveSlots(session, ['delay', null, 'hall']);
+    expect((await U.loadSlots(session)).ids).toEqual(['delay', null, 'hall', null, null, null, null, null]);
+    await U.saveSlots(session, [null, 'delay']);
+    expect(await U.loadSlots(session)).toEqual({ ids: [null, 'delay', null, null, null, null, null, null], stored: true });
+    await luna.close();
+  });
+});
+
 describe('display', () => {
   it('gives returns with near-identical colours different underlines', () => {
     const c = U.underlineColours([
@@ -213,11 +225,10 @@ describe('display', () => {
     expect(new Set(c.values()).size).toBe(4);
   });
 
-  it('lists starred and sent-to returns first and folds the rest', () => {
-    const list = [{ name: 'DIRT', sent: true }, { name: '1/8', sent: false }, { name: '1/4', sent: false }, { name: 'HALL', sent: false }];
-    expect(U.splitReturns(list, [])).toEqual({ top: list, rest: [] });
-    const { top, rest } = U.splitReturns(list, ['HALL', '1/4']);
-    expect(top.map((r) => r.name)).toEqual(['1/4', 'HALL', 'DIRT']);
-    expect(rest.map((r) => r.name)).toEqual(['1/8']);
+  it('seeds a layout by name and reads names back', () => {
+    const list = [{ id: 'b1', name: '1/4' }, { id: 'b2', name: 'HALL' }, { id: 'b3', name: 'PLATE' }];
+    const ids = U.slotsFromNames(list, ['HALL', null, 'GONE', '1/4']);
+    expect(ids).toEqual(['b2', null, null, 'b1', null, null, null, null]);
+    expect(U.slotNames(list, ids)).toEqual(['HALL', null, null, '1/4', null, null, null, null]);
   });
 });

@@ -335,18 +335,45 @@ const Underline = {
     return out;
   },
 
+  // ---- slots ----------------------------------------------------------------------------
+
+  /** How many return slots the panel has: one per LUNA send, keys 1-8. */
+  SLOT_COUNT: 8,
+  /** Session storage context for the slot layout; it travels with the session. */
+  STORE: 'com.tobaccoroadstudios.underline',
+
+  /** `ids` padded or cut to SLOT_COUNT, anything not a string as null. */
+  normalSlots(ids) {
+    return Array.from({ length: Underline.SLOT_COUNT }, (_, k) => (typeof ids?.[k] === 'string' ? ids[k] : null));
+  },
+
   /**
-   * Returns in the order the panel lists them: starred (by name, so a star carries to every
-   * session built from the same template) and the ones the track already sends to come first.
-   * Resolves to `{ top, rest }`; with no stars, `rest` is empty and `top` is everything.
+   * The session's slot layout: `{ ids, stored }`, `ids` a bus id or null per slot. `stored` is
+   * false when the session has none yet, so the caller can seed it.
    */
-  splitReturns(list, starredNames) {
-    const stars = new Set(starredNames);
-    if (!stars.size) return { top: list, rest: [] };
-    const top = list.filter((r) => stars.has(r.name) || r.sent);
-    const rest = list.filter((r) => !stars.has(r.name) && !r.sent);
-    const rank = (r) => (stars.has(r.name) ? 0 : 1);
-    return { top: [...top].sort((a, b) => rank(a) - rank(b)), rest };
+  async loadSlots(session) {
+    const store = session.storage.context(Underline.STORE);
+    await store.load();
+    const v = store.value('slots', 'buses').value;
+    return { ids: Underline.normalSlots(Array.isArray(v) ? v : []), stored: Array.isArray(v) };
+  },
+
+  /** Save the layout in the session, not as an undo step. */
+  async saveSlots(session, ids) {
+    const store = session.storage.context(Underline.STORE);
+    const ids8 = Underline.normalSlots(ids);
+    if (store.value('slots', 'buses').value === undefined) await store.add('slots', 'buses', ids8);
+    else await store.set('slots', 'buses', ids8);
+  },
+
+  /** Bus ids for a layout kept by name (from another session), null where no return matches. */
+  slotsFromNames(list, names) {
+    return Underline.normalSlots((names ?? []).map((n) => (n ? list.find((r) => r.name === n)?.id ?? null : null)));
+  },
+
+  /** The layout as names, to seed the next session; null for an empty or missing slot. */
+  slotNames(list, ids) {
+    return Underline.normalSlots(ids).map((id) => (id ? list.find((r) => r.id === id)?.name ?? null : null));
   },
 };
 
