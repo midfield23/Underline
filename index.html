@@ -82,6 +82,7 @@
     .w.thrown:hover .wx, .w.thrown.xhover .wx { visibility: visible; }
     .w .wx::before { content: "✕"; }
     .w .wx:hover { background: var(--bad); color: #fff; }
+    body.dragging, body.dragging .w { cursor: text; }
     .empty { color: var(--dim); font-weight: 400; padding: 20px 4px; }
 
     /* ---- returns: settings, the slot grid, the last action (no pattern) ---- */

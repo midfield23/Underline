@@ -468,6 +468,37 @@ let pressed = null; // the word the mouse went down on
 let picked = false; // the last mouseup chose a word (or removed one), so its click does nothing more
 let removing = false; // the press was on a remove button: its mouseup selects nothing
 let hovered = null; // the underlined word under the mouse, whose remove button shows
+// A press on a word that may become a drag: the word it started on, the selection to add the
+// range to (⌘-drag) or null, the word last reached, and whether the mouse has reached another.
+let drag = null;
+
+const range = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, k) => Math.min(a, b) + k);
+const dragSelection = (d, to) => [...(d.base ?? []), ...range(d.from, to)];
+/** The word under the point; while dragging, the event's own target is not trusted at all. */
+const wordUnder = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#lyrics .w') ?? null;
+
+/** End a drag: keep its range, anchored at the word it started on. True when there was one. */
+function finishDrag() {
+  const d = drag;
+  drag = null;
+  document.body.classList.remove('dragging');
+  if (!d?.moved) return false;
+  anchor = d.from;
+  select(dragSelection(d, d.to), { seek: !d.base });
+  return true;
+}
+document.addEventListener('mousemove', (e) => {
+  if (!drag) return;
+  if (!(e.buttons & 1)) { finishDrag(); return; } // released where no mouseup reached the page
+  const i = Number(wordUnder(e)?.dataset.i);
+  if (!Number.isInteger(i) || i === drag.to) return;
+  drag.to = i;
+  drag.moved = true;
+  document.body.classList.add('dragging');
+  select(dragSelection(drag, i), { seek: false });
+});
+// Released outside the lyrics: the lyrics' own mouseup never runs.
+document.addEventListener('mouseup', (e) => { if (e.button === 0 && drag) finishDrag(); });
 
 // The remove button under the point, found by its box rather than the event's target. Any
 // underlined word's button counts: the point being on it means the word is hovered, so it shows.
@@ -496,6 +527,10 @@ $('lyrics').addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
   const x = removeAt(e);
   pressed = x ? null : wordAt(e);
+  const i = Number(pressed?.dataset.i);
+  drag = !x && !e.shiftKey && Number.isInteger(i)
+    ? { from: i, to: i, base: e.metaKey || e.ctrlKey ? new Set(selected) : null, moved: false }
+    : null;
   if (!x) return;
   e.preventDefault();
   e.stopPropagation();
@@ -506,6 +541,7 @@ $('lyrics').addEventListener('mouseup', (e) => {
   picked = false;
   if (e.button !== 0) return;
   if (removing) { removing = false; picked = true; return; }
+  if (finishDrag()) { pressed = null; picked = true; return; }
   // A press LUNA never delivered still removes, if it was released on the button.
   const x = removeAt(e);
   if (x) {
