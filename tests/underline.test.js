@@ -214,15 +214,16 @@ describe('slots', () => {
 });
 
 describe('display', () => {
-  it('gives returns with near-identical colours different underlines', () => {
+  it("underlines in each return's own colour, near-identical or not", () => {
     const c = U.underlineColours([
-      { id: 'a', color: 'rgb(230, 80, 90)' }, { id: 'b', color: 'rgb(235, 85, 95)' },
-      { id: 'c', color: 'rgb(60, 150, 220)' }, { id: 'd', color: '' },
+      { id: 'a', color: 'rgb(133, 185, 204)' }, { id: 'b', color: 'rgb(199, 167, 204)' },
+      { id: 'c', color: 'rgb(133, 185, 204)' }, { id: 'd', color: '' }, { id: 'e', color: '' },
     ]);
-    expect(c.get('a')).toBe('rgb(230, 80, 90)');
-    expect(c.get('b')).not.toBe(c.get('a'));
-    expect(c.get('c')).toBe('rgb(60, 150, 220)');
-    expect(new Set(c.values()).size).toBe(4);
+    expect(c.get('a')).toBe('rgb(133, 185, 204)');
+    expect(c.get('b')).toBe('rgb(199, 167, 204)');
+    expect(c.get('c')).toBe('rgb(133, 185, 204)');
+    expect(c.get('d')).toBe(U.PALETTE[0]);
+    expect(c.get('e')).toBe(U.PALETTE[1]);
   });
 
   it('seeds a layout by name and reads names back', () => {

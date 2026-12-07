@@ -311,25 +311,20 @@ const Underline = {
   PALETTE: ['#F7C449', '#5EC4E8', '#E86A5E', '#8BD46A', '#C98BE8', '#E8A25E', '#5EE8B8', '#E85EA8'],
 
   /**
-   * One underline colour per return, `Map<id, css>`: the return's own LUNA colour when no
-   * earlier return in `list` has a colour close to it, otherwise the first palette colour not
-   * close to one already used. `list` is `[{ id, color }]` as {@link returns} gives it.
+   * One underline colour per return, `Map<id, css>`: the return's own LUNA colour, always, so an
+   * underline matches its return's slot. A return with no colour gets the first palette colour
+   * not already used. `list` is `[{ id, color }]` as {@link returns} gives it.
    */
   underlineColours(list) {
-    const rgb = (css) => {
-      if (css.startsWith('#')) return [1, 3, 5].map((k) => parseInt(css.slice(k, k + 2), 16));
-      return (css.match(/\d+/g) ?? []).slice(0, 3).map(Number);
-    };
-    const near = (a, b) => {
-      const [x, y] = [rgb(a), rgb(b)];
-      return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 70;
-    };
-    const used = [];
+    const used = new Set(list.map((r) => r.color).filter(Boolean));
     const out = new Map();
+    let k = 0;
     for (const r of list) {
-      let c = r.color && !used.some((u) => near(u, r.color)) ? r.color : undefined;
-      c ??= Underline.PALETTE.find((p) => !used.some((u) => near(u, p))) ?? Underline.PALETTE[used.length % Underline.PALETTE.length];
-      used.push(c);
+      let c = r.color;
+      if (!c) {
+        c = Underline.PALETTE.find((p) => !used.has(p)) ?? Underline.PALETTE[k++ % Underline.PALETTE.length];
+        used.add(c);
+      }
       out.set(r.id, c);
     }
     return out;

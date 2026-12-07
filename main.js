@@ -109,8 +109,8 @@ function paintSelection() {
 }
 
 /**
- * Underline each thrown word: one colour per return, LUNA's own unless another return with
- * throws has a colour close to it. A word's tooltip names every return it goes to, slotted or
+ * Underline each thrown word: a line per return, in the return's own LUNA colour (a palette
+ * colour only for a return with none). A word's tooltip names every return it goes to, slotted or
  * not, so throws made before a return left its slot still show.
  */
 const MAX_LINES = 3;
