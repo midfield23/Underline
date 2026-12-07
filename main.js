@@ -133,7 +133,7 @@ function underlineShadow(colours) {
 function paintThrows() {
   if (!track) return;
   const list = returnsNow();
-  thrownOn = new Map(list.map((r) => [r.id, U.thrownWords(U.sendTo(track, r.id), transcript.words)]));
+  thrownOn = new Map(list.map((r) => [r.id, U.thrownWords(U.sendTo(track, r.id), transcript.words, { earlyMs: earlyMs() })]));
   const colours = U.underlineColours(list.filter((r) => thrownOn.get(r.id).size));
   wordEls.forEach((el, i) => {
     const on = list.filter((r) => thrownOn.get(r.id).has(i));
@@ -384,7 +384,9 @@ function numberIn(id, fallback) {
   return raw !== '' && Number.isFinite(v) ? v : fallback;
 }
 
-const currentPhrases = () => U.phrases(transcript.words, selected, { holdMs: Math.max(0, numberIn('hold', U.HOLD_MS)) });
+const earlyMs = () => Math.max(0, Math.min(U.EARLY_MAX_MS, numberIn('early', 0)));
+const timing = () => ({ holdMs: Math.max(0, numberIn('hold', U.HOLD_MS)), earlyMs: earlyMs() });
+const currentPhrases = () => U.phrases(transcript.words, selected, timing());
 
 function barsOf(phrases) {
   const a = barOf(phrases[0].start);
@@ -451,7 +453,7 @@ function rereadSoon() {
 /** Take `words` (indices; the selection by default) off every return they are thrown to. */
 async function removeThrows(words = selected) {
   const idx = new Set(words);
-  const phrases = U.phrases(transcript.words, idx, { holdMs: Math.max(0, numberIn('hold', U.HOLD_MS)) });
+  const phrases = U.phrases(transcript.words, idx, timing());
   if (!phrases.length) return;
   const targets = returnsNow().filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => idx.has(i)));
   if (!targets.length) {
@@ -607,6 +609,15 @@ $('lyrics').addEventListener('click', (e) => {
     return;
   }
   select([], { seek: false });
+});
+
+// Early is saved with the session (latency belongs to its plug-ins) and changes where the
+// underlines are read, so a change repaints them.
+$('early').addEventListener('change', async () => {
+  if (!session) return;
+  const v = await U.saveEarly(session, earlyMs()).catch((e) => { notice(`Could not save Early: ${e.message ?? e}`, true); return null; });
+  if (v !== null) $('early').value = String(v);
+  paintThrows();
 });
 
 $('first').onclick = () => select(U.lineEnds(transcript, 'first'), { seek: false });
@@ -792,6 +803,15 @@ async function bindSession() {
   if (session !== bound) return;
   $('status').textContent = session.name.value ?? session.uid;
   await loadSlotLayout();
+  $('early').value = String((await U.loadEarly(session)) ?? 0);
+  const storedEarly = session.storage.context(U.STORE).value('settings', 'early_ms');
+  sessionReleases.push(storedEarly.onChange(() => {
+    // Another client changed it, or this panel's own save came back.
+    if (typeof storedEarly.value === 'number' && document.activeElement !== $('early')) {
+      $('early').value = String(storedEarly.value);
+      paintThrows();
+    }
+  }));
   const stored = session.storage.context(U.STORE).value('slots', 'buses');
   sessionReleases.push(stored.onChange(() => {
     // Another client, or a reopened session, changed the layout.

@@ -96,6 +96,14 @@ describe('selection', () => {
     expect(U.phrases(ws, new Set([3]), { holdMs: 50 })).toEqual([{ start: 30, stop: 88, indices: [3] }]);
     expect(U.phrases(ws, new Set([0, 1]), { holdMs: 0 })).toEqual([{ start: 0, stop: 18, indices: [0, 1] }]);
   });
+  it('moves a phrase earlier by Early, after the hold, never before 0', () => {
+    // 1 tick per ms, as above.
+    const ws = [0, 1, 2, 3].map((i) => ({ index: i, word: 'w', start: 100 + i * 10, stop: 100 + i * 10 + 8, ns: 8e6 }));
+    expect(U.phrases(ws, new Set([1, 2]), { earlyMs: 30 })).toEqual([{ start: 80, stop: 98, indices: [1, 2] }]);
+    // Hold is clamped at the next word first, then the whole run moves.
+    expect(U.phrases(ws, new Set([0]), { holdMs: 50, earlyMs: 30 })).toEqual([{ start: 70, stop: 80, indices: [0] }]);
+    expect(U.phrases(ws, new Set([0]), { earlyMs: 500 })[0].start).toBe(0);
+  });
   it('picks line ends and searches words', () => {
     const t = { lines: [{ words: words.slice(0, 3) }, { words: words.slice(3) }] };
     expect(U.lineEnds(t)).toEqual([2, 5]);
@@ -174,6 +182,24 @@ describe('throws', () => {
     await luna.close();
   });
 
+  it('throws, reads and removes with Early: underlines stay on the words', async () => {
+    const { engine, luna, session, vocal } = await withVocal();
+    const t = await U.transcript(session, vocal);
+    const early = { holdMs: 120, earlyMs: 300 };
+    const ph = U.phrases(t.words, new Set([1, 4]), early);
+    expect(ph[0].start).toBeLessThan(t.words[1].start);
+    const res = await U.applyThrow(luna, session, vocal, 'delay', ph, 0);
+    await engine.settled();
+    await res.send.gain.automation.load();
+    expect([...U.thrownWords(res.send, t.words, early)].sort()).toEqual([1, 4]);
+    await U.removeThrow(session, vocal, 'delay', U.phrases(t.words, new Set([4]), early));
+    await engine.settled();
+    await luna.settled();
+    await res.send.gain.automation.load();
+    expect([...U.thrownWords(res.send, t.words, early)]).toEqual([1]);
+    await luna.close();
+  });
+
   it('takes words off several returns in one undo step', async () => {
     const { engine, luna, session, vocal } = await withVocal();
     const t = await U.transcript(session, vocal);
@@ -209,6 +235,19 @@ describe('slots', () => {
     expect((await U.loadSlots(session)).ids).toEqual(['delay', null, 'hall', null, null, null, null, null]);
     await U.saveSlots(session, [null, 'delay']);
     expect(await U.loadSlots(session)).toEqual({ ids: [null, 'delay', null, null, null, null, null, null], stored: true });
+    await luna.close();
+  });
+});
+
+describe('early', () => {
+  it('saves Early in the session and reads it back, clamped', async () => {
+    const { luna, session } = await withVocal();
+    expect(await U.loadEarly(session)).toBeUndefined();
+    expect(await U.saveEarly(session, 480)).toBe(480);
+    expect(await U.loadEarly(session)).toBe(480);
+    expect(await U.saveEarly(session, 99999)).toBe(U.EARLY_MAX_MS);
+    expect(await U.saveEarly(session, -5)).toBe(0);
+    expect(await U.loadEarly(session)).toBe(0);
     await luna.close();
   });
 });

@@ -13,6 +13,8 @@ const Underline = {
   THROW_MIN_RISE_DB: 3,
   /** How long a throw stays open after each word, so the word's own decay reaches the effect. */
   HOLD_MS: 120,
+  /** Upper bound for Early, ms. */
+  EARLY_MAX_MS: 2000,
   /** A tick well past anything in a session, for a whole-lane write. */
   FAR_END: 100000 * Luna.TICKS_PER_BEAT,
 
@@ -102,8 +104,12 @@ const Underline = {
    * Selected word indices grouped into runs of neighbours: `[{ start, stop, indices }]` in ticks.
    * Each run stays open `holdMs` past its last word, so the word's decay reaches the effect, but
    * never into the next word when that word is not selected: the next word stays dry.
+   *
+   * `earlyMs` then moves every run that much earlier, start and stop. LUNA plays a track ahead
+   * of time to make up for plug-in latency on its path but applies send automation on time, so
+   * a send written on the words opens after they have passed it; Early puts it back on them.
    */
-  phrases(words, selected, { holdMs = 0 } = {}) {
+  phrases(words, selected, { holdMs = 0, earlyMs = 0 } = {}) {
     const idx = [...selected].sort((a, b) => a - b);
     const out = [];
     for (const i of idx) {
@@ -126,7 +132,19 @@ const Underline = {
         p.stop = Math.max(p.stop, stop);
       }
     }
+    if (earlyMs > 0) {
+      for (const p of out) {
+        p.start = Math.max(0, p.start - Underline.msToTicks(earlyMs, words[p.indices[0]]));
+        p.stop = Math.max(p.start + 1, p.stop - Underline.msToTicks(earlyMs, words[p.indices[p.indices.length - 1]]));
+      }
+    }
     return out;
+  },
+
+  /** `ms` as ticks where word `w` plays: follows the tempo and any warp around it. */
+  msToTicks(ms, w) {
+    const rate = w && w.ns > 0 ? (w.stop - w.start) / w.ns : 0;
+    return Math.round(ms * 1e6 * rate);
   },
 
   /** Indices of the last (or first) word of every line. */
@@ -227,16 +245,19 @@ const Underline = {
 
   /**
    * Which words are thrown on `send`: indices whose send level, mid-word, is at least
-   * THROW_MIN_RISE_DB above the lane's floor. Read from LUNA's automation, not stored.
+   * THROW_MIN_RISE_DB above the lane's floor. Read from LUNA's automation, not stored, at the
+   * word's midpoint moved `earlyMs` earlier, where {@link phrases} wrote it.
    */
-  thrownWords(send, words) {
+  thrownWords(send, words, { earlyMs = 0 } = {}) {
     if (!send) return new Set();
     const bps = send.gain.automation.breakpoints;
     if (!bps.length) return new Set();
     const floor = Underline.floor(bps, -144);
     const out = new Set();
     for (const w of words) {
-      const v = Underline.valueAt(bps, Math.floor((w.start + w.stop) / 2), floor);
+      // Read where the throw for this word was written: `earlyMs` ahead of it (see phrases).
+      const mid = Math.floor((w.start + w.stop) / 2) - Underline.msToTicks(earlyMs, w);
+      const v = Underline.valueAt(bps, mid, floor);
       if (v - floor >= Underline.THROW_MIN_RISE_DB) out.add(w.index);
     }
     return out;
@@ -359,6 +380,23 @@ const Underline = {
     const ids8 = Underline.normalSlots(ids);
     if (store.value('slots', 'buses').value === undefined) await store.add('slots', 'buses', ids8);
     else await store.set('slots', 'buses', ids8);
+  },
+
+  /** The session's Early setting in ms, or undefined when it has none. */
+  async loadEarly(session) {
+    const store = session.storage.context(Underline.STORE);
+    await store.load();
+    const v = store.value('settings', 'early_ms').value;
+    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  },
+
+  /** Save the Early setting in the session, not as an undo step. */
+  async saveEarly(session, ms) {
+    const store = session.storage.context(Underline.STORE);
+    const v = Math.max(0, Math.min(Underline.EARLY_MAX_MS, Math.round(Number(ms) || 0)));
+    if (store.value('settings', 'early_ms').value === undefined) await store.add('settings', 'early_ms', v);
+    else await store.set('settings', 'early_ms', v);
+    return v;
   },
 
   /** Bus ids for a layout kept by name (from another session), null where no return matches. */

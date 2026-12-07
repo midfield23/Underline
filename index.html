@@ -94,7 +94,7 @@
     aside { flex: none; width: 300px; border-left: var(--stroke) solid var(--L); display: flex; flex-direction: column; min-height: 0; }
     .band { flex: none; height: var(--luna-list-size-header-height); display: flex; align-items: center; justify-content: center; background: var(--luna-list-color-column-header);
       border-bottom: var(--stroke) solid var(--L); color: var(--luna-list-footer-heading); text-transform: uppercase; letter-spacing: .04em; }
-    .settings { flex: none; display: flex; gap: 12px; padding: 8px var(--luna-list-footer-inset); color: var(--luna-list-footer-label); }
+    .settings { flex: none; display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px var(--luna-list-footer-inset); color: var(--luna-list-footer-label); }
     .settings label { display: flex; align-items: center; gap: 6px; }
     .settings input { width: 56px; height: var(--luna-list-footer-field-height); background: var(--luna-list-footer-field); border: var(--stroke) solid var(--L); border-radius: var(--r);
       color: var(--text); font: inherit; padding: 0 6px; }
@@ -160,6 +160,7 @@
       <div class="settings">
         <label title="Send level over the thrown words">Level <input id="level" type="number" min="-60" max="12" step="0.5" value="0" aria-label="Send level in dB"> dB</label>
         <label title="How long the send stays open after each word, so its decay reaches the effect. It closes early rather than let the next word in.">Hold <input id="hold" type="number" min="0" max="1000" step="10" value="120" aria-label="Hold in milliseconds"> ms</label>
+        <label title="Write throws this much ahead of the words. LUNA plays a track early to make up for plug-in latency on its path but applies send automation on time, so without it the send opens late and misses the first word. Set by ear; saved with the session.">Early <input id="early" type="number" min="0" max="2000" step="10" value="0" aria-label="Early in milliseconds"> ms</label>
       </div>
       <div id="slots" role="group" aria-label="Return slots"></div>
       <div class="hint" id="hint"></div>
