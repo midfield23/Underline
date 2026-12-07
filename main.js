@@ -489,7 +489,10 @@ function finishDrag() {
 }
 document.addEventListener('mousemove', (e) => {
   if (!drag) return;
-  if (!(e.buttons & 1)) { finishDrag(); return; } // released where no mouseup reached the page
+  // Released where no mouseup reached the page. Only trusted once a move has reported the
+  // button held: LUNA's web view may report no buttons on every move.
+  if (e.buttons & 1) drag.buttons = true;
+  else if (drag.buttons) { finishDrag(); return; }
   const i = Number(wordUnder(e)?.dataset.i);
   if (!Number.isInteger(i) || i === drag.to) return;
   drag.to = i;
@@ -529,7 +532,7 @@ $('lyrics').addEventListener('mousedown', (e) => {
   pressed = x ? null : wordAt(e);
   const i = Number(pressed?.dataset.i);
   drag = !x && !e.shiftKey && Number.isInteger(i)
-    ? { from: i, to: i, base: e.metaKey || e.ctrlKey ? new Set(selected) : null, moved: false }
+    ? { from: i, to: i, base: e.metaKey || e.ctrlKey ? new Set(selected) : null, moved: false, buttons: false }
     : null;
   if (!x) return;
   e.preventDefault();
@@ -541,6 +544,11 @@ $('lyrics').addEventListener('mouseup', (e) => {
   picked = false;
   if (e.button !== 0) return;
   if (removing) { removing = false; picked = true; return; }
+  // A release on another word than the press is a drag, even if no move was seen on the way.
+  if (drag && !drag.moved) {
+    const j = Number((wordUnder(e) ?? wordAt(e))?.dataset.i);
+    if (Number.isInteger(j) && j !== drag.from) { drag.to = j; drag.moved = true; }
+  }
   if (finishDrag()) { pressed = null; picked = true; return; }
   // A press LUNA never delivered still removes, if it was released on the button.
   const x = removeAt(e);
