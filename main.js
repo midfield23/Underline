@@ -408,7 +408,7 @@ async function removeThrows(words = selected) {
   if (!phrases.length) return;
   const targets = returnsNow().filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => idx.has(i)));
   if (!targets.length) {
-    notice('The selected words are not thrown anywhere.', true);
+    notice(idx.size === 1 ? 'That word is not thrown anywhere.' : 'The selected words are not thrown anywhere.', true);
     return;
   }
   try {
@@ -435,15 +435,17 @@ $('lyrics').addEventListener('mousedown', (e) => {
   if (!x || e.button !== 0) return;
   e.preventDefault();
   e.stopPropagation();
-  removeThrows([Number(x.parentElement.dataset.i)]);
+  removeThrows([Number(x.closest('.w').dataset.i)]);
 });
 $('lyrics').addEventListener('click', (e) => {
   if (e.target.closest?.('.wx')) return;
-  if (e.target.classList.contains('bar')) {
-    session.transport.seek(Number(e.target.dataset.tick)).catch(() => {});
+  const bar = e.target.closest?.('.bar');
+  if (bar) {
+    session.transport.seek(Number(bar.dataset.tick)).catch(() => {});
     return;
   }
-  const i = Number(e.target.dataset?.i);
+  // The word from whatever part of it was hit.
+  const i = Number(e.target.closest?.('.w')?.dataset.i);
   if (!Number.isInteger(i)) {
     select([], { seek: false });
     return;
