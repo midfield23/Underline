@@ -388,9 +388,12 @@ async function applyThrow(r) {
     return;
   }
   const level = numberIn('level', 0);
-  notice('');
+  notice(`Throwing ${plural(selected.size, 'word')} to ${r.name}…`);
+  // LUNA can stop answering for a while on a large session: say so rather than wait silently.
+  const slow = setTimeout(() => notice(`Still waiting for LUNA to take the throw to ${r.name}…`), 4000);
   try {
     const res = await U.applyThrow(luna, session, track, r.id, phrases, level);
+    clearTimeout(slow);
     const sendName = `send ${Number(res.send.id.replace('send_', '')) + 1}`;
     const parts = [`${plural(selected.size, 'word')} → ${r.name}`, barsOf(phrases), `${sendName} at ${level} dB`].filter(Boolean);
     const notes = [parts.join(' · ') + '.'];
@@ -400,7 +403,8 @@ async function applyThrow(r) {
     await watchSends();
     if (res.assigned) renderSlots();
   } catch (e) {
-    notice(e.message, true);
+    clearTimeout(slow);
+    notice(`Throw to ${r.name} failed: ${e.message ?? e}`, true);
   }
 }
 
@@ -664,6 +668,10 @@ async function connect() {
   });
   await rebind();
 }
+
+// An error nothing else caught shows in the notice line: inside LUNA there is no console to read.
+window.addEventListener('unhandledrejection', (e) => notice(`Error: ${e.reason?.message ?? e.reason}`, true));
+window.addEventListener('error', (e) => notice(`Error: ${e.message}`, true));
 
 renderSlots();
 connect();
