@@ -442,7 +442,10 @@ async function rereadLanes(busIds) {
 let rereadTimer = null;
 function rereadSoon() {
   clearTimeout(rereadTimer);
-  rereadTimer = setTimeout(() => rereadLanes().catch(() => {}), 150);
+  rereadTimer = setTimeout(() => {
+    rereadLanes().catch(() => {});
+    recheckWarps().catch(() => {});
+  }, 150);
 }
 
 /** Take `words` (indices; the selection by default) off every return they are thrown to. */
@@ -660,6 +663,33 @@ async function watchSends() {
   paintThrows();
 }
 
+// Warp markers decide where each word plays, so a warp edit re-places the words. Each clip's
+// markers are followed, and also re-read whenever LUNA's undo uid moves (every warp edit is an
+// undo step), as LUNA may not send this panel a marker's change.
+let warpSig = '';
+const warpSignature = (clips) =>
+  clips.map((c) => `${c.id}:${c.warps.markers.map((m) => `${m.start}/${m.sourceStart}`).join(',')}`).join(';');
+
+async function watchWarps() {
+  if (!track) return;
+  for (const c of await U.clipsOf(session, track)) {
+    if (c.__underlineWarps === track.id) continue;
+    c.__underlineWarps = track.id;
+    await c.warps.load();
+    trackReleases.push(c.warps.onAnyChange(rebuildTranscript, { props: ['start', 'sourceStart'] }));
+  }
+}
+
+async function recheckWarps() {
+  if (!track) return;
+  const clips = await U.clipsOf(session, track);
+  for (const c of clips) {
+    await c.warps.reload();
+    await Promise.all(c.warps.items.map((w) => w.reload()));
+  }
+  if (warpSignature(clips) !== warpSig) await rebuildTranscript();
+}
+
 let rebuildQueued = false;
 async function rebuildTranscript() {
   if (rebuildQueued) return;
@@ -669,9 +699,11 @@ async function rebuildTranscript() {
   if (!track) return;
   const bound = session;
   $('status').textContent = 'Placing words…';
+  await watchWarps();
   const t = await U.transcript(session, track);
   if (session !== bound) return; // a session change while placing words
   transcript = t;
+  warpSig = warpSignature(await U.clipsOf(session, track));
   selected = new Set([...selected].filter((i) => i < transcript.words.length));
   renderLyrics();
   $('status').textContent = `${session.name.value} · ${plural(transcript.words.length, 'word')}`;
@@ -680,6 +712,7 @@ async function rebuildTranscript() {
 async function bindTrack(t) {
   release(trackReleases);
   for (const s of track ? U.sendsOf(track) : []) delete s.__underlineWatched;
+  for (const c of track ? await U.clipsOf(session, track) : []) delete c.__underlineWarps;
   track = t;
   selected = new Set();
   anchor = null;
