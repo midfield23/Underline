@@ -430,9 +430,15 @@ function select(indices, { seek = true } = {}) {
 
 // The press on a word's remove button is taken on mousedown, so nothing (a seek, LUNA taking
 // focus) can come between it and the click; the click that follows is swallowed.
+// Inside LUNA, a click on a word can arrive targeted at its line rather than the word (WebKit
+// sends it to the common ancestor when press and release targets differ), so the word pressed
+// on is remembered here and used when the click's own target is not a word.
+let pressed = null;
 $('lyrics').addEventListener('mousedown', (e) => {
+  pressed = e.button === 0 ? e.target.closest?.('.w') ?? null : null;
   const x = e.target.closest?.('.wx');
   if (!x || e.button !== 0) return;
+  pressed = null;
   e.preventDefault();
   e.stopPropagation();
   removeThrows([Number(x.closest('.w').dataset.i)]);
@@ -445,7 +451,9 @@ $('lyrics').addEventListener('click', (e) => {
     return;
   }
   // The word from whatever part of it was hit.
-  const i = Number(e.target.closest?.('.w')?.dataset.i);
+  const word = e.target.closest?.('.w') ?? (pressed && $('lyrics').contains(pressed) ? pressed : null);
+  pressed = null;
+  const i = Number(word?.dataset.i);
   if (!Number.isInteger(i)) {
     select([], { seek: false });
     return;
