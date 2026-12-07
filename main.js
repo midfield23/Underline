@@ -87,6 +87,12 @@ function renderLyrics() {
       span.className = 'w';
       span.textContent = w.word;
       span.dataset.i = w.index;
+      // Shown by CSS while an underlined word is hovered; a click on it is handled below.
+      const x = document.createElement('span');
+      x.className = 'wx';
+      x.setAttribute('role', 'button');
+      x.setAttribute('aria-label', `Remove the underline from ${w.word}`);
+      span.appendChild(x);
       wordEls[w.index] = span;
       txt.appendChild(span);
       txt.appendChild(document.createTextNode(' '));
@@ -117,9 +123,9 @@ function paintThrows() {
     el.classList.toggle('thrown', on.length > 0);
     el.style.textDecorationColor = on.length ? colours.get(on[0].id) : '';
     el.title = on.length ? `Thrown to ${on.map((r) => r.name).join(', ')}` : '';
+    const x = el.querySelector('.wx');
+    if (x) x.title = on.length ? `Remove the underline: take “${transcript.words[i].word}” off ${on.map((r) => r.name).join(', ')}` : '';
   });
-  if (wordXFor >= 0 && !thrownOn.size) hideWordX();
-  if (wordXFor >= 0 && wordEls[wordXFor] && !wordEls[wordXFor].classList.contains('thrown')) hideWordX();
   for (const el of document.querySelectorAll('.slot[data-bus]')) {
     const n = el.querySelector('.n');
     const count = thrownOn.get(el.dataset.bus)?.size ?? 0;
@@ -415,52 +421,6 @@ async function removeThrows(words = selected) {
   }
 }
 
-// ---- the remove button on an underlined word ----------------------------------------------
-
-// One small button, moved over whichever underlined word the pointer is on.
-const wordX = document.createElement('button');
-wordX.id = 'wordx';
-wordX.type = 'button';
-wordX.hidden = true;
-wordX.textContent = '✕';
-document.body.appendChild(wordX);
-let wordXFor = -1;
-let wordXHide = 0;
-
-function showWordX(i) {
-  clearTimeout(wordXHide);
-  const el = wordEls[i];
-  if (!el || !el.classList.contains('thrown')) return hideWordX();
-  wordXFor = i;
-  const names = returnsNow().filter((r) => thrownOn.get(r.id)?.has(i)).map((r) => r.name);
-  wordX.title = `Remove the underline: take “${transcript.words[i].word}” off ${names.join(', ')}`;
-  wordX.setAttribute('aria-label', wordX.title);
-  const at = el.getBoundingClientRect();
-  wordX.style.left = `${at.right - 7}px`;
-  wordX.style.top = `${at.top - 7}px`;
-  wordX.hidden = false;
-}
-function hideWordX() {
-  wordX.hidden = true;
-  wordXFor = -1;
-}
-const hideWordXSoon = () => { clearTimeout(wordXHide); wordXHide = setTimeout(hideWordX, 250); };
-
-$('lyrics').addEventListener('mouseover', (e) => {
-  const i = Number(e.target.dataset?.i);
-  if (Number.isInteger(i) && e.target.classList.contains('thrown')) showWordX(i);
-});
-$('lyrics').addEventListener('mouseout', (e) => { if (e.relatedTarget !== wordX) hideWordXSoon(); });
-$('lyrics').addEventListener('scroll', hideWordX);
-wordX.addEventListener('mouseenter', () => clearTimeout(wordXHide));
-wordX.addEventListener('mouseleave', hideWordXSoon);
-wordX.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const i = wordXFor;
-  hideWordX();
-  if (i >= 0) removeThrows([i]);
-});
-
 function select(indices, { seek = true } = {}) {
   selected = new Set(indices);
   paintSelection();
@@ -468,7 +428,17 @@ function select(indices, { seek = true } = {}) {
   if (seek && Number.isFinite(first)) session.transport.seek(transcript.words[first].start).catch(() => {});
 }
 
+// The press on a word's remove button is taken on mousedown, so nothing (a seek, LUNA taking
+// focus) can come between it and the click; the click that follows is swallowed.
+$('lyrics').addEventListener('mousedown', (e) => {
+  const x = e.target.closest?.('.wx');
+  if (!x || e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  removeThrows([Number(x.parentElement.dataset.i)]);
+});
 $('lyrics').addEventListener('click', (e) => {
+  if (e.target.closest?.('.wx')) return;
   if (e.target.classList.contains('bar')) {
     session.transport.seek(Number(e.target.dataset.tick)).catch(() => {});
     return;
