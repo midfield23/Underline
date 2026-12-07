@@ -401,6 +401,20 @@ async function applyThrow(r) {
   }
 }
 
+/**
+ * Read the send lanes to `busIds` again and repaint. Inside LUNA the panel is not sent a lane's
+ * changes when a remove rewrites its points in place, so it reads them back itself.
+ */
+async function rereadLanes(busIds) {
+  for (const id of busIds) {
+    const lane = U.sendTo(track, id)?.gain.automation;
+    if (!lane) continue;
+    await lane.reload();
+    await Promise.all(lane.items.map((p) => p.reload()));
+  }
+  paintThrows();
+}
+
 /** Take `words` (indices; the selection by default) off every return they are thrown to. */
 async function removeThrows(words = selected) {
   const idx = new Set(words);
@@ -413,6 +427,7 @@ async function removeThrows(words = selected) {
   }
   try {
     const done = await U.removeThrows(session, track, targets.map((r) => r.id), phrases);
+    await rereadLanes(done);
     const names = targets.filter((r) => done.includes(r.id)).map((r) => r.name);
     const what = idx.size === 1 ? `“${transcript.words[[...idx][0]].word}”` : plural(idx.size, 'word');
     notice(`${what} off ${names.join(', ')}.`);
