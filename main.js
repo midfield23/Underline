@@ -100,16 +100,6 @@ function renderLyrics() {
 
 function paintSelection() {
   wordEls.forEach((el, i) => el.classList.toggle('sel', selected.has(i)));
-  paintRemovable();
-}
-
-/** Show a slot's remove button when some selected word is thrown to its return. */
-function paintRemovable() {
-  for (const el of document.querySelectorAll('.slot[data-bus]')) {
-    const on = [...(thrownOn.get(el.dataset.bus) ?? [])].some((i) => selected.has(i));
-    const x = el.querySelector('.x');
-    if (x) { x.classList.toggle('on', on); x.disabled = !on; }
-  }
 }
 
 /**
@@ -128,13 +118,14 @@ function paintThrows() {
     el.style.textDecorationColor = on.length ? colours.get(on[0].id) : '';
     el.title = on.length ? `Thrown to ${on.map((r) => r.name).join(', ')}` : '';
   });
+  if (wordXFor >= 0 && !thrownOn.size) hideWordX();
+  if (wordXFor >= 0 && wordEls[wordXFor] && !wordEls[wordXFor].classList.contains('thrown')) hideWordX();
   for (const el of document.querySelectorAll('.slot[data-bus]')) {
     const n = el.querySelector('.n');
     const count = thrownOn.get(el.dataset.bus)?.size ?? 0;
     n.textContent = count || '';
     n.style.textDecorationColor = colours.get(el.dataset.bus) ?? '';
   }
-  paintRemovable();
 }
 
 function paintNow() {
@@ -169,13 +160,12 @@ function slotEl(k, r, id) {
   if (!r) el.classList.add('missing');
   if (r?.sent) el.classList.add('sent');
   el.innerHTML = '<button class="main" type="button"></button><span class="strip"></span><span class="key"></span><span class="name"></span><span class="n"></span>'
-    + '<button class="x" type="button" disabled></button><button class="opt" type="button" aria-haspopup="dialog" aria-expanded="false"></button>';
+    + '<button class="opt" type="button" aria-haspopup="dialog" aria-expanded="false"></button>';
   el.querySelector('.key').textContent = key;
   el.querySelector('.name').textContent = r ? r.name : 'Missing';
   if (r?.color) el.querySelector('.strip').style.background = r.color;
   const main = el.querySelector('.main');
   const opt = el.querySelector('.opt');
-  const x = el.querySelector('.x');
   const name = r?.name ?? 'a missing return';
   main.setAttribute('aria-label', `Slot ${key}: ${name}. Throw the selected words${r?.sent ? '. The track already sends here' : ''}`);
   main.title = r ? `Throw the selected words to ${r.name} (key ${key})${r.sent ? '\n• the track already sends here' : ''}` : 'This return is no longer in the session. Load another.';
@@ -184,9 +174,6 @@ function slotEl(k, r, id) {
   opt.setAttribute('aria-label', `Change the return in slot ${key}`);
   opt.title = 'Change or empty this slot';
   opt.onclick = () => openPicker(k, opt);
-  x.setAttribute('aria-label', `Take the selected words off ${name}`);
-  x.title = `Take the selected words off ${name}`;
-  x.onclick = () => r && removeThrows([r]);
   el.onmouseenter = () => peek(id);
   el.onmouseleave = () => peek(null);
   return el;
@@ -201,7 +188,7 @@ function renderSlots() {
   $('hint').textContent = !session ? '' : !list.length
     ? 'This session has no return buses.'
     : loaded
-      ? 'Click a slot, or press its number, to throw the selected words. ▾ or right-click changes a slot. Delete takes the selected words off every return.'
+      ? 'Click a slot, or press its number, to throw the selected words. ▾ or right-click changes a slot. To remove an underline, hover the word and click its ✕.'
       : 'Click a slot to load one of your returns into it.';
   paintSelection();
   paintThrows();
@@ -408,11 +395,12 @@ async function applyThrow(r) {
   }
 }
 
-/** Take the selected words off `list` (returns), or off every return they are thrown to. */
-async function removeThrows(list) {
-  const phrases = currentPhrases();
+/** Take `words` (indices; the selection by default) off every return they are thrown to. */
+async function removeThrows(words = selected) {
+  const idx = new Set(words);
+  const phrases = U.phrases(transcript.words, idx, { holdMs: Math.max(0, numberIn('hold', U.HOLD_MS)) });
   if (!phrases.length) return;
-  const targets = (list ?? returnsNow()).filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => selected.has(i)));
+  const targets = returnsNow().filter((r) => [...(thrownOn.get(r.id) ?? [])].some((i) => idx.has(i)));
   if (!targets.length) {
     notice('The selected words are not thrown anywhere.', true);
     return;
@@ -420,11 +408,58 @@ async function removeThrows(list) {
   try {
     const done = await U.removeThrows(session, track, targets.map((r) => r.id), phrases);
     const names = targets.filter((r) => done.includes(r.id)).map((r) => r.name);
-    notice(`${plural(selected.size, 'word')} off ${names.join(', ')}.`);
+    const what = idx.size === 1 ? `“${transcript.words[[...idx][0]].word}”` : plural(idx.size, 'word');
+    notice(`${what} off ${names.join(', ')}.`);
   } catch (e) {
-    notice(e.message, true);
+    notice(`Remove failed: ${e.message ?? e}`, true);
   }
 }
+
+// ---- the remove button on an underlined word ----------------------------------------------
+
+// One small button, moved over whichever underlined word the pointer is on.
+const wordX = document.createElement('button');
+wordX.id = 'wordx';
+wordX.type = 'button';
+wordX.hidden = true;
+wordX.textContent = '✕';
+document.body.appendChild(wordX);
+let wordXFor = -1;
+let wordXHide = 0;
+
+function showWordX(i) {
+  clearTimeout(wordXHide);
+  const el = wordEls[i];
+  if (!el || !el.classList.contains('thrown')) return hideWordX();
+  wordXFor = i;
+  const names = returnsNow().filter((r) => thrownOn.get(r.id)?.has(i)).map((r) => r.name);
+  wordX.title = `Remove the underline: take “${transcript.words[i].word}” off ${names.join(', ')}`;
+  wordX.setAttribute('aria-label', wordX.title);
+  const at = el.getBoundingClientRect();
+  wordX.style.left = `${at.right - 7}px`;
+  wordX.style.top = `${at.top - 7}px`;
+  wordX.hidden = false;
+}
+function hideWordX() {
+  wordX.hidden = true;
+  wordXFor = -1;
+}
+const hideWordXSoon = () => { clearTimeout(wordXHide); wordXHide = setTimeout(hideWordX, 250); };
+
+$('lyrics').addEventListener('mouseover', (e) => {
+  const i = Number(e.target.dataset?.i);
+  if (Number.isInteger(i) && e.target.classList.contains('thrown')) showWordX(i);
+});
+$('lyrics').addEventListener('mouseout', (e) => { if (e.relatedTarget !== wordX) hideWordXSoon(); });
+$('lyrics').addEventListener('scroll', hideWordX);
+wordX.addEventListener('mouseenter', () => clearTimeout(wordXHide));
+wordX.addEventListener('mouseleave', hideWordXSoon);
+wordX.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const i = wordXFor;
+  hideWordX();
+  if (i >= 0) removeThrows([i]);
+});
 
 function select(indices, { seek = true } = {}) {
   selected = new Set(indices);

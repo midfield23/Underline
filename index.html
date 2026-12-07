@@ -69,6 +69,10 @@
     .w.hit { box-shadow: inset 0 0 0 var(--stroke) var(--focus); }
     body.peek .w { opacity: .3; }
     body.peek .w.hl { opacity: 1; }
+    /* The remove button over an underlined word: small, at its top-right corner. */
+    #wordx { position: fixed; z-index: 5; width: 14px; height: 14px; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+      background: var(--luna-list-color-column-header); box-shadow: 0 0 0 var(--stroke) var(--L); color: var(--luna-list-tools-text); font-size: 8px; line-height: 1; }
+    #wordx:hover { background: var(--bad); color: #fff; }
     .empty { color: var(--dim); font-weight: 400; padding: 20px 4px; }
 
     /* ---- returns: settings, the slot grid, the last action (no pattern) ---- */
@@ -99,15 +103,12 @@
     .slot.empty-slot .key { top: 4px; }
     .slot.missing .name { color: var(--faint); font-style: italic; }
     /* Corner controls on a loaded slot: the bus menu, and remove when selected words are thrown there. */
-    .slot .opt, .slot .x { position: absolute; top: 5px; width: 16px; height: 16px; border-radius: 2px; display: flex; align-items: center; justify-content: center;
+    .slot .opt { position: absolute; top: 5px; width: 16px; height: 16px; border-radius: 2px; display: flex; align-items: center; justify-content: center;
       color: var(--luna-list-tools-text); opacity: 0; z-index: 1; }
     .slot .opt { right: 3px; }
-    .slot .x { right: 20px; font-size: 10px; }
     .slot:hover .opt, .slot:focus-within .opt, .slot .opt:focus-visible, .slot .opt[aria-expanded="true"] { opacity: 1; }
-    .slot .x.on { opacity: 1; }
-    .slot .opt:hover, .slot .x:hover { background: var(--field); color: var(--luna-list-tools-text-hover); }
+    .slot .opt:hover { background: var(--field); color: var(--luna-list-tools-text-hover); }
     .slot .opt::before { content: ""; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; }
-    .slot .x::before { content: "✕"; }
     .hint { flex: none; padding: 0 var(--luna-list-footer-inset) 8px; color: var(--faint); font-weight: 400; line-height: 1.5; }
     #notice { flex: none; margin-top: auto; min-height: 30px; padding: 7px var(--luna-list-footer-inset); border-top: var(--stroke) solid var(--L); color: var(--dim); font-weight: 400; overflow-wrap: anywhere; }
     #notice.err { color: var(--bad); }
