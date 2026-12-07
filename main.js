@@ -402,17 +402,28 @@ async function applyThrow(r) {
 }
 
 /**
- * Read the send lanes to `busIds` again and repaint. Inside LUNA the panel is not sent a lane's
- * changes when a remove rewrites its points in place, so it reads them back itself.
+ * Read the send lanes to `busIds` (every send on the track when omitted) again and repaint.
+ * Inside LUNA the panel is not sent a lane's changes when points are rewritten in place (a
+ * remove, or undo and redo), so it reads them back itself.
  */
 async function rereadLanes(busIds) {
-  for (const id of busIds) {
-    const lane = U.sendTo(track, id)?.gain.automation;
+  if (!track) return;
+  const sends = busIds ? busIds.map((id) => U.sendTo(track, id)) : U.sendsOf(track);
+  for (const s of sends) {
+    const lane = s?.gain.automation;
     if (!lane) continue;
     await lane.reload();
     await Promise.all(lane.items.map((p) => p.reload()));
   }
   paintThrows();
+}
+
+// LUNA moves the session's undo uid on every edit, undo and redo; that is the one signal an
+// undo of a throw or a remove sends this panel, so each move re-reads the track's send lanes.
+let rereadTimer = null;
+function rereadSoon() {
+  clearTimeout(rereadTimer);
+  rereadTimer = setTimeout(() => rereadLanes().catch(() => {}), 150);
 }
 
 /** Take `words` (indices; the selection by default) off every return they are thrown to. */
@@ -696,6 +707,7 @@ async function bindSession() {
   sessionReleases.push(session.lyrics.onChange(async () => { await fillTracks(); await rebuildTranscript(); }));
   sessionReleases.push(session.tracks.onChange(fillTracks));
   sessionReleases.push(session.transport.location.onChange(paintNow));
+  sessionReleases.push(session.undoUid.onChange(rereadSoon));
   await fillTracks();
 }
 
