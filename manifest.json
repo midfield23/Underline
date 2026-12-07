@@ -5,11 +5,19 @@
     "version": "0.1.0",
     "manufacturer": "Tobacco Road Studios",
     "description": "Effects on the words themselves. Select words from LUNA's transcribed lyrics and throw them to your delay and reverb returns, as automation you can see and undo.",
-    "categories": ["Mixing & Mastering","Workflow","Editing"],
+    "categories": [
+        "Mixing & Mastering",
+        "Workflow",
+        "Editing"
+    ],
     "sdk_version": "3.1.2",
     "min_luna_version": "3.1.2",
-    "engines": ["luna"],
+    "engines": [
+        "luna"
+    ],
     "html": "index.html",
     "target": "editor",
-    "unload_on_close": true
+    "unload_on_close": true,
+    "screenshot": "screenshot.png",
+    "icon": "icon.svg"
 }
