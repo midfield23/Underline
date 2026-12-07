@@ -70,15 +70,18 @@
     body.peek .w { opacity: .3; }
     body.peek .w.hl { opacity: 1; }
     /* The remove button on an underlined word: a small cross at its top-right corner, shown while the word
-       is hovered. It is a zero-width box inside the word whose cross overflows up and back over the word's
-       end, so the pointer never leaves the word to reach it. Nothing here is positioned: WebKit (LUNA's
-       web view) can miss clicks on positioned inline boxes inside a multi-column layout. */
-    .w .wx { display: none; width: 0; height: 0; vertical-align: 9px; cursor: pointer; }
-    .w.thrown:hover .wx { display: inline-block; }
-    .w .wx::before { content: "✕"; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-left: -5px;
+       is hovered. It is a 14 px box laid out inside every underlined word, hidden (not removed) until the word
+       is hovered, with negative margins so it takes no room in the line. Being always laid out, its box can be
+       measured: the page finds a press on it by position, because LUNA's web view does not aim the press at
+       it reliably. Nothing here is positioned, for the same reason. */
+    .w .wx { display: none; width: 14px; height: 14px; margin: 0 -9px 0 -5px; vertical-align: 9px; visibility: hidden; cursor: pointer;
+      align-items: center; justify-content: center;
       border-radius: 7px; background: var(--luna-list-color-column-header); box-shadow: 0 0 0 var(--stroke) var(--L);
       color: var(--luna-list-tools-text); font: 700 8px/1 var(--luna-list-font-family); }
-    .w .wx:hover::before { background: var(--bad); color: #fff; }
+    .w.thrown .wx { display: inline-flex; }
+    .w.thrown:hover .wx, .w.thrown.xhover .wx { visibility: visible; }
+    .w .wx::before { content: "✕"; }
+    .w .wx:hover { background: var(--bad); color: #fff; }
     .empty { color: var(--dim); font-weight: 400; padding: 20px 4px; }
 
     /* ---- returns: settings, the slot grid, the last action (no pattern) ---- */

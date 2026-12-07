@@ -439,19 +439,54 @@ const elementOf = (t) => (t && t.nodeType === 3 ? t.parentElement : t);
 const wordAt = (e) =>
   elementOf(e.target)?.closest?.('.w') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.w') ?? null;
 let pressed = null; // the word the mouse went down on
-let picked = false; // the last mouseup chose a word, so its click does nothing more
+let picked = false; // the last mouseup chose a word (or removed one), so its click does nothing more
+let removing = false; // the press was on a remove button: its mouseup selects nothing
+let hovered = null; // the underlined word under the mouse, whose remove button shows
+
+// The remove button under the point, found by its box rather than the event's target. Only the
+// hovered word's button counts, as only that one is visible.
+const removeAt = (e) => {
+  const x = hovered?.classList.contains('thrown') ? hovered.querySelector('.wx') : null;
+  if (!x || !$('lyrics').contains(x)) return null;
+  const r = x.getBoundingClientRect();
+  const pad = 2;
+  return e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad
+    ? x : null;
+};
+$('lyrics').addEventListener('mouseover', (e) => {
+  const w = wordAt(e);
+  const next = w?.classList.contains('thrown') ? w : null;
+  if (next === hovered) return;
+  hovered?.classList.remove('xhover');
+  hovered = next;
+  hovered?.classList.add('xhover');
+});
+$('lyrics').addEventListener('mouseleave', () => {
+  hovered?.classList.remove('xhover');
+  hovered = null;
+});
 $('lyrics').addEventListener('mousedown', (e) => {
+  removing = false;
   if (e.button !== 0) return;
-  const x = elementOf(e.target)?.closest?.('.wx');
+  const x = removeAt(e);
   pressed = x ? null : wordAt(e);
   if (!x) return;
   e.preventDefault();
   e.stopPropagation();
+  removing = true;
   removeThrows([Number(x.closest('.w').dataset.i)]);
 });
 $('lyrics').addEventListener('mouseup', (e) => {
   picked = false;
   if (e.button !== 0) return;
+  if (removing) { removing = false; picked = true; return; }
+  // A press LUNA never delivered still removes, if it was released on the button.
+  const x = removeAt(e);
+  if (x) {
+    picked = true;
+    removeThrows([Number(x.closest('.w').dataset.i)]);
+    return;
+  }
   const word = wordAt(e) ?? (pressed && $('lyrics').contains(pressed) ? pressed : null);
   pressed = null;
   const i = Number(word?.dataset.i);
@@ -473,7 +508,7 @@ $('lyrics').addEventListener('mouseup', (e) => {
 $('lyrics').addEventListener('click', (e) => {
   if (picked) { picked = false; return; }
   const t = elementOf(e.target);
-  if (t?.closest?.('.wx')) return;
+  if (t?.closest?.('.wx') || removeAt(e)) return;
   const bar = t?.closest?.('.bar');
   if (bar) {
     session.transport.seek(Number(bar.dataset.tick)).catch(() => {});
