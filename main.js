@@ -495,6 +495,10 @@ async function watchSends() {
   for (const s of U.sendsOf(track)) {
     if (s.__underlineWatched === track.id) continue;
     s.__underlineWatched = track.id;
+    // The send's level, its lane and where it goes, following LUNA (undo, other clients).
+    const w = s.watch({ recursive: true });
+    trackReleases.push(w.release);
+    await w.ready;
     await s.gain.automation.load();
     trackReleases.push(s.gain.automation.onChange(paintThrows));
     trackReleases.push(s.destinations.onChange(paintThrows));
@@ -531,8 +535,17 @@ async function bindTrack(t) {
     renderSlots();
     return;
   }
+  const tw = track.watch(); // its props: automation mode, name, active playlist
+  trackReleases.push(tw.release);
+  await tw.ready;
   const lane = session.playlistFor(track);
-  if (lane) trackReleases.push(lane.clips.onChange(rebuildTranscript));
+  if (lane) {
+    const lw = lane.watch({ recursive: true }); // its clips, so trims and moves re-place the words
+    trackReleases.push(lw.release);
+    await lw.ready;
+    // Clips added, removed, moved or trimmed re-place the words.
+    trackReleases.push(lane.clips.onAnyChange(rebuildTranscript, { props: ['start', 'stop', 'sourceStart', 'sourceStop', 'sourceUid', 'renderSourceUid'] }));
+  }
   trackReleases.push(track.automationMode.onChange(paintThrows));
   await watchSends();
   renderSlots();
@@ -567,9 +580,26 @@ async function bindSession() {
     return;
   }
   const bound = session;
-  await session.ready();
+  // Watch only what Underline reads. session.ready() subscribes to the whole session tree,
+  // meters included, which on a large template took ~15 s to load and then streamed levels
+  // the page never uses (Margin hit the same). Each part below is small: the session's own
+  // props (name, transport), membership of tracks, buses and playlists, and the lyrics,
+  // markers and Underline's own storage in full. The bound track's sends and clips are
+  // watched in bindTrack.
+  const watches = [
+    session.watch(),
+    session.tracks.watch(),
+    session.buses.watch(),
+    session.playlists.watch(),
+    session.lyrics.watch({ recursive: true }),
+    session.markers.watch({ recursive: true }),
+    session.storage.context(U.STORE).watch({ recursive: true }),
+  ];
+  sessionReleases.push(...watches.map((w) => w.release));
   const quiet = (p) => Promise.resolve(p).catch(() => {});
-  await Promise.all([session.lyrics.load(), session.buses.load?.(), session.markers.load?.(), session.musical.ready?.()].map(quiet));
+  await Promise.all(watches.map((w) => w.ready));
+  await Promise.all([session.tracks.load(), session.buses.load(), session.playlists.load(), session.musical.ready()].map(quiet));
+  if (session !== bound) return;
   $('status').textContent = 'Reading routing…';
   await U.loadRouting(session);
   if (session !== bound) return;
