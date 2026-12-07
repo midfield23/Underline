@@ -443,15 +443,15 @@ let picked = false; // the last mouseup chose a word (or removed one), so its cl
 let removing = false; // the press was on a remove button: its mouseup selects nothing
 let hovered = null; // the underlined word under the mouse, whose remove button shows
 
-// The remove button under the point, found by its box rather than the event's target. Only the
-// hovered word's button counts, as only that one is visible.
+// The remove button under the point, found by its box rather than the event's target. Any
+// underlined word's button counts: the point being on it means the word is hovered, so it shows.
 const removeAt = (e) => {
-  const x = hovered?.classList.contains('thrown') ? hovered.querySelector('.wx') : null;
-  if (!x || !$('lyrics').contains(x)) return null;
-  const r = x.getBoundingClientRect();
   const pad = 2;
-  return e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad
-    ? x : null;
+  for (const x of document.querySelectorAll('#lyrics .w.thrown .wx')) {
+    const r = x.getBoundingClientRect();
+    if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) return x;
+  }
+  return null;
 };
 $('lyrics').addEventListener('mouseover', (e) => {
   const w = wordAt(e);
@@ -564,7 +564,8 @@ async function watchSends() {
     trackReleases.push(w.release);
     await w.ready;
     await s.gain.automation.load();
-    trackReleases.push(s.gain.automation.onChange(paintThrows));
+    // onChange is membership only; a remove rewrites existing points' values in place.
+    trackReleases.push(s.gain.automation.onAnyChange(paintThrows, { props: ['start', 'value'] }));
     trackReleases.push(s.destinations.onChange(paintThrows));
   }
   paintThrows();
