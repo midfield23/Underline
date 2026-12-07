@@ -4,7 +4,7 @@ Word-level vocal throws in LUNA. Select words from LUNA's transcribed lyrics and
 your delay and reverb returns. Each throw is ordinary send automation on your own returns,
 so you can see it on the Timeline, edit it, and undo it.
 
-![Underline in LUNA's editor panel](screenshot.png)
+![Underline: selecting words and a phrase, throwing them to 1/4, PLATE and HALL, stacking two throws on one word, then removing them with its ✕](docs/underline-demo.gif)
 
 - **The lyrics, word by word.** Underline shows the transcribed lyrics of a vocal track in the
   editor panel under the Timeline, with each line's bar number. Clicking a word moves the
@@ -76,7 +76,7 @@ npx ua-builder pack       # build Underline.lunaaddon
 | `index.html` | The page and its styles (ua-ui-kit's LUNA list style). |
 | `logic.js` | Words on the timeline, phrases, throws, removal, underlines, slots and Early. No DOM; the tests cover it. |
 | `main.js` | DOM wiring: connect, follow the session, render, select, throw. |
-| `tests/` | Vitest against `Luna.MockEngine`. `tests/demo/` remakes the listing screenshot. |
+| `tests/` | Vitest against `Luna.MockEngine`. `tests/demo/` remakes the listing screenshot and the demo GIF. |
 
 ### How a throw is written
 
@@ -117,5 +117,5 @@ bundle (`vendor/luna.global.js`), which is under the Apache License 2.0. Its `LI
 ## Credits
 
 Built with [UA's LUNA Builder SDK](https://github.com/uaudio-labs/luna-builder-sdk). The
-listing screenshot uses a demo session with lyrics written for it. Made by John Mulholland at
+listing screenshot and demo GIF use a demo session with lyrics written for it. Made by John Mulholland at
 [Tobacco Road Studios](https://tobaccoroadstudios.com).
