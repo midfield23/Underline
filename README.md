@@ -1,46 +1,121 @@
 # Underline
 
-A LUNA Add On built with `@uaudio/luna-builder-sdk`.
+Word-level vocal throws in LUNA. Select words from LUNA's transcribed lyrics and throw them to
+your delay and reverb returns. Each throw is ordinary send automation on your own returns,
+so you can see it on the Timeline, edit it, and undo it.
 
-| File | Purpose |
-|---|---|
-| `manifest.json` | What LUNA reads: id, name, window size, entry page. See the SDK's `docs/MANIFEST.md`. |
-| `index.html` | The page. Loads the vendored SDK bundle, then `logic.js`, then `main.js`. |
-| `logic.js` | Engine logic with no DOM. Tests run this against `Luna.MockEngine`. |
-| `main.js` | DOM wiring: connect, follow the focused session, render. |
-| `vendor/luna.global.js` | The SDK as a script-tag bundle (`globalThis.Luna`). Refreshed by `ua-builder pack`. |
-| `tests/` | Vitest, no LUNA required. |
+![Underline in LUNA's editor panel](screenshot.png)
+
+- **The lyrics, word by word.** Underline shows the transcribed lyrics of a vocal track in the
+  editor panel under the Timeline, with each line's bar number. Clicking a word moves the
+  playhead to it. Clicking a bar number moves the playhead to that bar.
+- **Eight return slots.** Load any of your aux returns into a slot, and Underline shows it in
+  that return's LUNA colour. The layout is saved with the session. A new session starts from
+  your last layout, matched by return name.
+- **Select, then throw.** Click a word, drag across several, shift-click to extend, or
+  ⌘-click to add or remove one. Then click a slot or press its number (1–8). The send opens
+  for exactly those words, at the **Level** you set. Neighbouring words become one phrase, so
+  the send stays open between them. **First words** and **Last words** select the first or
+  last word of every line. The search field highlights words as you type.
+- **Underlined in the return's colour.** A word thrown to more than one return gets a stacked
+  line for each, up to three, then `+N`. Hovering a slot dims every word that isn't thrown to it.
+- **Remove with ✕.** Hover an underlined word and click its ✕ to take it off every return it
+  goes to. **Delete** removes the throws from the selected words.
+- **Hold.** The send stays open for this long after each phrase (120 ms by default), so the
+  word's decay reaches the effect. It never stays open into the next word unless you
+  selected that word too.
+- **Early.** Writes throws ahead of the words to make up for plug-in latency. See below.
+- **One undo step per throw.** A throw is a single entry in LUNA's undo history. If the track
+  has no send to the return yet, Underline routes a free send there (at -inf, so nothing else
+  changes). If the track's automation is Off, it switches it to Read. Both happen in the
+  same undo step. Undo and redo update the underlines.
+- **Follows the session.** Trims, moves and warp marker edits re-place the words. Edits from
+  other clients and LUNA's undo update the panel.
+
+## Early: when throws miss the first word
+
+LUNA plays a track ahead of time to make up for plug-in latency on its path, including
+downstream buses, but it seems to apply send automation on time. On a vocal with look-ahead
+plug-ins, that means the send opens after the first word has already passed it. In testing,
+a full vocal chain lost about 500 ms.
+
+Set **Early** to the latency, in ms, and Underline writes every throw that much ahead of its
+words. To find the value, solo a return, throw a phrase that starts with a short word, and
+raise Early in steps of 50 until the echo includes that word. Early is saved with the
+session, because latency depends on that session's plug-ins.
+
+Throws keep the timing they were written with. After changing Early, throw the words again.
+LUNA doesn't tell Add Ons a track's latency, so Underline can't set Early for you. This has
+been reported to UA.
+
+## Install
+
+**[Download the latest release](https://github.com/midfield23/Underline/releases/latest)**,
+then double-click `Underline.lunaaddon`. LUNA installs it.
+
+Requires LUNA 3.1.2 or later, and a vocal clip whose lyrics LUNA has transcribed (in LUNA,
+**Transcribe Lyrics** on the clip). In a session choose **Add Ons > Editors > Underline**.
+
+## Develop
+
+Built with Universal Audio's LUNA Builder SDK, expected at `~/luna-builder-sdk` (built,
+with `dist/`). From this folder:
 
 ```sh
 npm install
-npm test                  # against the mock engine
-npx ua-builder serve      # http://localhost:8790/ ; LUNA must be running to see live data
-npx ua-builder install    # link into LUNA's Add Ons folder; appears in the Add Ons menu
-npx ua-builder pack       # .lunaaddon file (a zip) for distribution
+npm run vendor            # copy the SDK's script-tag bundle into vendor/
+npm test                  # against the SDK's mock engine; LUNA is not needed
+npx ua-builder serve      # http://localhost:8790/ ; with LUNA running it shows live data
+npx ua-builder install    # link this folder into LUNA's Add Ons folder
+npx ua-builder pack       # build Underline.lunaaddon
 ```
 
-If `npx ua-builder` fails with "Permission denied", the SDK's `cli.js` lost its executable
-bit in transit (zip extractions drop it). Run any command once through node —
-`node node_modules/.bin/ua-builder doctor` on macOS/Linux — and the CLI restores its own bit;
-`npx ua-builder` works from then on.
+| File | Purpose |
+|---|---|
+| `manifest.json` | What LUNA reads: id, editor-panel target, entry page, icon. |
+| `index.html` | The page and its styles (ua-ui-kit's LUNA list style). |
+| `logic.js` | Words on the timeline, phrases, throws, removal, underlines, slots and Early. No DOM; the tests cover it. |
+| `main.js` | DOM wiring: connect, follow the session, render, select, throw. |
+| `tests/` | Vitest against `Luna.MockEngine`. `tests/demo/` remakes the listing screenshot. |
 
-`main.js` calls `Luna.bindShortcuts(luna)`, so LUNA's own undo, redo, play and record keys
-(Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Space, Cmd/Ctrl+Space) keep working while the Add On has the
-focus. A key the page handles itself and claims with `preventDefault()` is left to the page.
+### How a throw is written
 
-Loading the user's files: read the SDK's `docs/FILES.md` first. A file the page decodes
-comes from `<input type="file">` or an HTML drop and goes up with `session.uploadFile()`; a
-path from `luna.gui.chooseFiles()` or `Luna.onPathDrop()` is only for `session.importPath()`.
-In LUNA 3.1.0.4589 a file picker opens nothing, so always offer a drop zone too.
+Words come from `session.lyrics`: each word's offset in the source file, mapped to the
+timeline through each clip that plays it, following its warp markers. A throw writes the
+send's level over each phrase with `session.context.writeControlValues`, inside one
+`session.transaction`. Underlines are read back from the send automation: a word is
+underlined when the send is at least 3 dB above the lane's floor at the word's midpoint,
+moved earlier by Early.
 
-Inside LUNA the page URL carries `?port=`, and `Luna.connect()` uses it. In a plain browser
-it falls back to LUNA on `localhost:4718`.
+### Storage
 
-For coding agents: if the SDK made a workflow here harder than it should be, end your
-reply with the line `LUNA BUILDER SDK IMPROVEMENT: <version>` (the `ua-builder` row of
-`npx ua-builder doctor`) followed by a prompt that can be used to update the SDK to support
-the improved workflow.
-Then ask the user whether to send it to Universal Audio (sending needs a GitHub account),
-and if they agree run `npx ua-builder feedback improvement --title "<summary>" --body-file -`
-with the prompt on stdin: it opens a prefilled issue for them to check and submit. Bugs and
-feature requests go the same way (`npx ua-builder feedback bug|feature`).
+Session storage, never undoable:
+
+| Context | Record | Field |
+|---|---|---|
+| `com.tobaccoroadstudios.underline` | `slots` | `buses`: eight bus ids or `null` |
+| `com.tobaccoroadstudios.underline` | `settings` | `early_ms` |
+
+The last layout, by return name, is kept in the page's web storage under
+`com.tobaccoroadstudios.underline.last-slots`, to seed new sessions.
+
+### Checked in LUNA
+
+- Click, drag and shift-click selection; throws, the ✕, undo and redo. LUNA's web view
+  sometimes sends a click to a different element than the one under the mouse. Underline
+  therefore picks words on mouse-up and finds the ✕ by position.
+- On a warped clip, words land on their warp markers and follow a marker when it moves.
+- Early brought back a phrase's first word that plug-in latency had cut.
+
+## Licence
+
+Underline is free software under the [GNU General Public License v3.0 or later](LICENSE). See
+[NOTICE](NOTICE) for trademarks and credits. The package also includes UA's LUNA Builder SDK
+bundle (`vendor/luna.global.js`), which is under the Apache License 2.0. Its `LICENSE` and
+`NOTICE` ship beside it in `vendor/`.
+
+## Credits
+
+Built with [UA's LUNA Builder SDK](https://github.com/uaudio-labs/luna-builder-sdk). The
+listing screenshot uses a demo session with lyrics written for it. Made by John Mulholland at
+[Tobacco Road Studios](https://tobaccoroadstudios.com).
