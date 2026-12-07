@@ -109,7 +109,7 @@
     .slot .strip, .slot .key, .slot .name, .slot .n, .slot .plus { pointer-events: none; position: relative; }
     .slot .strip { flex: none; height: 4px; background: var(--luna-list-color-selected-row); }
     .slot .key { position: absolute !important; left: 5px; top: 7px; font-size: 10px; color: var(--luna-list-color-text-index); }
-    .slot .name { margin: 20px 5px 0; max-height: 26px; overflow: hidden; line-height: 13px; overflow-wrap: anywhere; color: var(--text); }
+    .slot .name { margin: 20px 5px 0; max-height: 26px; overflow: hidden; line-height: 13px; overflow-wrap: normal; word-break: normal; color: var(--text); }
     .slot.sent .name::after { content: " •"; color: var(--label); }
     .slot .n { position: absolute !important; right: 5px; bottom: 4px; font-size: 10px; text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
     .slot.empty-slot { border-style: dashed; border-color: #34383B; background: transparent; align-items: center; justify-content: center; color: var(--faint); }

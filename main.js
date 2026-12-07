@@ -209,6 +209,7 @@ function renderSlots() {
   root.innerHTML = '';
   const list = returnsNow();
   slotIds.forEach((id, k) => root.appendChild(slotEl(k, list.find((r) => r.id === id), id)));
+  fitSlotNames();
   const loaded = slotIds.some(Boolean);
   $('hint').textContent = !session ? '' : !list.length
     ? 'This session has no return buses.'
@@ -218,6 +219,18 @@ function renderSlots() {
   paintSelection();
   paintThrows();
 }
+
+/**
+ * Names wrap only between words. A single word too wide for its slot (PRESENCE) is drawn
+ * smaller until it fits, down to 8 px, rather than broken mid-word; the tooltip has it whole.
+ */
+function fitSlotNames() {
+  for (const el of document.querySelectorAll('#slots .name')) {
+    el.style.fontSize = '';
+    for (let px = 10; el.scrollWidth > el.clientWidth && px >= 8; px--) el.style.fontSize = `${px}px`;
+  }
+}
+window.addEventListener('resize', fitSlotNames);
 
 /** While a slot is hovered, dim every word not thrown to its return. */
 function peek(busId) {
