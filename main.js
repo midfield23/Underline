@@ -429,35 +429,34 @@ function select(indices, { seek = true } = {}) {
 }
 
 // The press on a word's remove button is taken on mousedown, so nothing (a seek, LUNA taking
-// focus) can come between it and the click; the click that follows is swallowed.
-// Inside LUNA, a click on a word can arrive targeted at its line rather than the word (WebKit
-// sends it to the common ancestor when press and release targets differ), so the word pressed
-// on is remembered here and used when the click's own target is not a word.
-let pressed = null;
+// focus) can come between it and the click.
+//
+// Words are picked on mouseup, not click. Inside LUNA the click after a press on a word arrives
+// aimed at the whole line (or not at all), while the mouseup still names the word. A target can
+// also be a text node there, which has no closest(), so targets go through elementOf() first,
+// and the point under the mouse is the last resort.
+const elementOf = (t) => (t && t.nodeType === 3 ? t.parentElement : t);
+const wordAt = (e) =>
+  elementOf(e.target)?.closest?.('.w') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.w') ?? null;
+let pressed = null; // the word the mouse went down on
+let picked = false; // the last mouseup chose a word, so its click does nothing more
 $('lyrics').addEventListener('mousedown', (e) => {
-  pressed = e.button === 0 ? e.target.closest?.('.w') ?? null : null;
-  const x = e.target.closest?.('.wx');
-  if (!x || e.button !== 0) return;
-  pressed = null;
+  if (e.button !== 0) return;
+  const x = elementOf(e.target)?.closest?.('.wx');
+  pressed = x ? null : wordAt(e);
+  if (!x) return;
   e.preventDefault();
   e.stopPropagation();
   removeThrows([Number(x.closest('.w').dataset.i)]);
 });
-$('lyrics').addEventListener('click', (e) => {
-  if (e.target.closest?.('.wx')) return;
-  const bar = e.target.closest?.('.bar');
-  if (bar) {
-    session.transport.seek(Number(bar.dataset.tick)).catch(() => {});
-    return;
-  }
-  // The word from whatever part of it was hit.
-  const word = e.target.closest?.('.w') ?? (pressed && $('lyrics').contains(pressed) ? pressed : null);
+$('lyrics').addEventListener('mouseup', (e) => {
+  picked = false;
+  if (e.button !== 0) return;
+  const word = wordAt(e) ?? (pressed && $('lyrics').contains(pressed) ? pressed : null);
   pressed = null;
   const i = Number(word?.dataset.i);
-  if (!Number.isInteger(i)) {
-    select([], { seek: false });
-    return;
-  }
+  if (!Number.isInteger(i)) return;
+  picked = true;
   if (e.shiftKey && anchor !== null) {
     const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
     select(Array.from({ length: b - a + 1 }, (_, k) => a + k));
@@ -470,6 +469,17 @@ $('lyrics').addEventListener('click', (e) => {
     anchor = i;
     select([i]);
   }
+});
+$('lyrics').addEventListener('click', (e) => {
+  if (picked) { picked = false; return; }
+  const t = elementOf(e.target);
+  if (t?.closest?.('.wx')) return;
+  const bar = t?.closest?.('.bar');
+  if (bar) {
+    session.transport.seek(Number(bar.dataset.tick)).catch(() => {});
+    return;
+  }
+  select([], { seek: false });
 });
 
 $('first').onclick = () => select(U.lineEnds(transcript, 'first'), { seek: false });
