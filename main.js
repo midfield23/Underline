@@ -401,9 +401,13 @@ const earlyMs = () => Math.max(0, Math.min(U.EARLY_MAX_MS, numberIn('early', 0))
 const timing = () => ({ holdMs: Math.max(0, numberIn('hold', U.HOLD_MS)), earlyMs: earlyMs() });
 const currentPhrases = () => U.phrases(transcript.words, selected, timing());
 
+/** The bars the phrases' words are on (not their throws, which Hold and Early move). */
 function barsOf(phrases) {
-  const a = barOf(phrases[0].start);
-  const b = barOf(phrases[phrases.length - 1].stop - 1);
+  const first = transcript.words[phrases[0].indices[0]];
+  const lastP = phrases[phrases.length - 1];
+  const last = transcript.words[lastP.indices[lastP.indices.length - 1]];
+  const a = barOf(first.start);
+  const b = barOf(last.stop - 1);
   if (a === undefined) return '';
   return a === b ? `bar ${a}` : `bars ${a}–${b}`;
 }
